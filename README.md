@@ -1,62 +1,56 @@
 # niui
 
-An immediate-mode UI library for Java. It renders on the CPU, is written in pure Java, and
-compiles to a single GraalVM native image.
+[简体中文](README.zh-CN.md)
 
-**Status:** prototype. Runs only on macOS on Apple silicon.
+niui is an immediate-mode Java UI library.
+Describe your interface using app state. niui handles layout, input, and CPU rendering.
+
+## Usage
 
 ```java
-public final class CounterDemo implements App {
+import niui.*;
+
+public final class Counter implements App {
     private int count;
 
     @Override
     public void ui(Ui ui) {
-        ui.card(420, () -> {
-            ui.heading("Clicked " + count + " times");
+        ui.card(320, () -> {
+            ui.heading("Clicked " + this.count + " times");
             ui.row(8, () -> {
-                if (ui.button("Click", true)) count++;
-                if (ui.button("Reset", false)) count = 0;
+                if (ui.button("Click", ButtonVariant.PRIMARY)) this.count++;
+                if (ui.button("Reset", ButtonVariant.SECONDARY)) this.count = 0;
             });
-            ui.progress(count / 10.0);
+            ui.progress(Math.min(this.count / 10.0, 1.0));
         });
     }
 
-    void main() {
-        Niui.run("niui", 560, 340, this);
+    public static void main(String[] args) {
+        Niui.run(new Niui.WindowOptions("Counter", 420, 300, 360, 260), new Counter());
     }
 }
 ```
 
-## Why
+## What you can build
 
-- **Small.** The demo uses 22 MB of memory. The same UI in Swing uses 100–280 MB.
-- **Fast to start.** The first frame appears in about 140 ms. Swing takes about 880 ms.
-- **One file.** The app ships as a single 12 MB executable (4.9 MB zipped). A Swing app
-  packaged with `jpackage` is 45 MB (29 MB zipped).
-- **Simple model.** You describe the whole UI on every frame. A widget returns its result where
-  you write it, so there are no listeners and no UI state to keep in sync.
-- **Idle means idle.** When nothing changes, niui draws nothing and uses no CPU.
+Build single-window tools with text fields, searchable choices, navigation, and
+dialogs. Use fixed-height virtual lists to display large collections.
 
-These numbers come from one machine. See [docs/design.md](docs/design.md#measurements).
+Open the component gallery to explore controls, try keyboard navigation, switch
+themes, and see which areas redraw.
 
-## Requirements
+## Platform and docs
 
-- macOS on Apple silicon
-- GraalVM for JDK 25 or later
+niui currently supports macOS on Apple silicon. We’ll consider support for other
+platforms in the future.
 
-## Run
+For JVM development, use Java 25 or later. Start the app on the macOS main
+thread and enable native access for niui. Build standalone executables with
+GraalVM Native Image.
 
-```bash
-./gradlew run              # run on the JVM
-./gradlew nativeCompile    # build the native image
-./build/native/niui-demo   # run the native image
-```
+- [Usage](docs/usage.md) — state, layout, and composition
+- [Design](docs/design.md) — frame lifecycle and platform scope
+- [Measurements](docs/measurements.md) — counter comparison and gallery baseline
 
-## Docs
-
-[docs/design.md](docs/design.md) covers the design, measurements and roadmap.
-
-## Credits
-
-niui is based on the design of [CPUI](https://github.com/DEEIX-AI/cpui), a Rust UI framework
-that renders on the CPU.
+niui draws on [CPUI](https://github.com/DEEIX-AI/cpui), a Rust UI framework.
+See the [CPUI notices](licenses/cpui/NOTICE).

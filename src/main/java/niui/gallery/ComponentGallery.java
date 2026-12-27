@@ -1,0 +1,340 @@
+package niui.gallery;
+
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.YearMonth;
+import java.util.EnumMap;
+import java.util.List;
+import niui.App;
+import niui.ButtonVariant;
+import niui.ChoiceList;
+import niui.DatePickerState;
+import niui.DialogState;
+import niui.Niui;
+import niui.ScrollState;
+import niui.SelectState;
+import niui.Spring;
+import niui.TextFieldState;
+import niui.Theme;
+import niui.Tone;
+import niui.Ui;
+
+/// An interactive catalog of the widgets that ship with niui.
+public final class ComponentGallery implements App {
+    private enum Page {
+        ACTIONS("Actions", "Buttons, badges and an action counter."),
+        CHOICES("Choices", "Select options, switch views and configure preferences."),
+        VALUES("Values", "A draggable value and its read-only display."),
+        FEEDBACK("Feedback", "Status messages and motion."),
+        NAVIGATION("Navigation", "Breadcrumbs and page controls."),
+        DATA("Data", "Selectable rows, a tree and a calendar."),
+        PANELS("Panels", "Disclosure, accordion and modal interaction."),
+        APPEARANCE("Appearance", "Theme colors and repaint diagnostics.");
+
+        final String title, description;
+
+        Page(String title, String description) {
+            this.title = title;
+            this.description = description;
+        }
+    }
+
+    private static final Page[] PAGES = Page.values();
+    private static final String[] DENSITIES = {"Compact", "Comfortable", "Spacious"};
+
+    private static final List<List<String>> FILES = List.of(
+            List.of("Artwork", "Folder", "Today"),
+            List.of("Brief", "Document", "Yesterday"),
+            List.of("Budget", "Spreadsheet", "Monday"),
+            List.of("Notes", "Document", "Monday"),
+            List.of("Research", "Folder", "Friday"),
+            List.of("Schedule", "Document", "Friday"),
+            List.of("Typography", "Folder", "Thursday"));
+    private static final ChoiceList WORKSPACE_ACTIONS = ChoiceList.of("Duplicate", "Archive");
+    private static final ChoiceList FORMATS = ChoiceList.of("Markdown", "Plain text", "PDF", "HTML", "CSV", "JSON");
+    private static final ChoiceList WORKSPACES = ChoiceList.of(
+            "Design", "Engineering", "Research", "Operations", "Finance", "Support", "Quality", "Marketing");
+
+    private final EnumMap<Page, ScrollState> scroll = new EnumMap<>(Page.class);
+    private final DialogState dialog = new DialogState();
+    private final SelectState format = new SelectState(-1);
+    private final SelectState workspace = new SelectState(-1);
+    private final DatePickerState due = new DatePickerState(null);
+    private final ScrollState records = new ScrollState();
+    private int record = -1;
+    private LocalTime time = LocalTime.of(9, 30);
+    private final TextFieldState workspaceName = new TextFieldState("Design workspace");
+    private Ui.Range range = new Ui.Range(0.25, 0.75);
+    private Page page = Page.ACTIONS;
+    private int count, density = 1;
+    private double volume = 0.64;
+    private int tab, densityMode, seats = 2, pageNumber, row = -1, section = 0, path = 2, file = -1;
+    private boolean updates = true, notifications, dark, flashing, starred, busy, expanded, folderOpen;
+    private YearMonth month = YearMonth.now();
+    private LocalDate day = LocalDate.now();
+    private double targetProgress = 0.30;
+
+    public ComponentGallery() {
+        for (var item : PAGES) this.scroll.put(item, new ScrollState());
+    }
+
+    @Override
+    public void ui(Ui ui) {
+        ui.theme(this.dark ? Theme.DARK : Theme.LIGHT);
+        ui.highlightRepaints(this.flashing);
+        this.showGallery(ui);
+        ui.dialog(this.dialog, "Publish changes?", () -> {
+            ui.text("The current version will become available to your team.");
+            ui.row(8, () -> {
+                if (ui.button("Cancel", ButtonVariant.SECONDARY)) this.dialog.close();
+                if (ui.button("Publish", ButtonVariant.PRIMARY)) this.dialog.close();
+            });
+        });
+    }
+
+    private void showGallery(Ui ui) {
+        ui.space(26);
+        ui.row(0, () -> {
+            ui.space(32);
+            ui.column(172, 8, () -> {
+                ui.heading("niui");
+                ui.text("Component gallery");
+                ui.space(9);
+                for (var item : PAGES) {
+                    if (ui.navItem(item.title, this.page == item)) this.page = item;
+                }
+            });
+            ui.space(28);
+            var bodyWidth = Math.min(760, ui.availableWidth() - 32);
+            ui.column(bodyWidth, 12, () -> {
+                ui.title(this.page.title);
+                ui.text(this.page.description);
+                ui.space(2);
+                var selected = this.page;
+                ui.key(selected, () -> ui.scroll(this.scroll.get(selected), Math.max(0, ui.height() - 185), () -> {
+                    var width = ui.availableWidth();
+                    switch (selected) {
+                        case ACTIONS -> this.actions(ui, width);
+                        case CHOICES -> this.choices(ui, width);
+                        case VALUES -> this.values(ui, width);
+                        case FEEDBACK -> this.feedback(ui, width);
+                        case NAVIGATION -> this.navigation(ui, width);
+                        case DATA -> this.data(ui, width);
+                        case PANELS -> this.panels(ui, width);
+                        case APPEARANCE -> this.appearance(ui, width);
+                    }
+                }));
+                ui.space(5);
+                ui.separator();
+                ui.text("Tab / Shift-Tab moves focus. Space or Return activates a control.");
+            });
+        });
+    }
+
+    private void actions(Ui ui, float width) {
+        ui.card(width, () -> {
+            ui.caption("Button");
+            ui.row(10, () -> {
+                if (ui.button("Add one", ButtonVariant.PRIMARY)) this.count++;
+                if (ui.button("Reset", ButtonVariant.SECONDARY, this.count != 0)) this.count = 0;
+                ui.button("Disabled", ButtonVariant.SECONDARY, false);
+            });
+            ui.separator();
+            ui.caption("Badge");
+            ui.badge(this.count + (this.count == 1 ? " click" : " clicks"), Tone.INFO);
+            ui.separator();
+            ui.caption("Button variants");
+            ui.row(6, () -> {
+                ui.button("Outline", ButtonVariant.OUTLINE);
+                ui.button("Ghost", ButtonVariant.GHOST);
+                ui.button("Danger", ButtonVariant.DANGER);
+                ui.button("Link", ButtonVariant.LINK);
+            });
+            ui.caption("Toggle button");
+            this.starred = ui.toggleButton(this.starred ? "Starred" : "Star", this.starred);
+            ui.separator();
+            ui.caption("Menu and clipboard");
+            var choice = ui.menu("workspace-actions", "Workspace actions", WORKSPACE_ACTIONS);
+            if (choice >= 0) ui.toast(choice == 0 ? "Workspace duplicated" : "Workspace archived", Tone.SUCCESS);
+            if (ui.copyButton("Copy workspace name", this.workspaceName.text())) {
+                ui.toast("Workspace name copied", Tone.SUCCESS);
+            }
+        });
+    }
+
+    private void choices(Ui ui, float width) {
+        ui.card(width, () -> {
+            ui.caption("Select");
+            ui.select(this.format, "Choose a format", FORMATS);
+            ui.caption("Searchable selection");
+            ui.comboBox(this.workspace, "Choose a workspace", WORKSPACES);
+            ui.caption("Tabs");
+            this.tab = ui.tabs(this.tab, "Overview", "Activity", "Settings");
+            ui.text(switch (this.tab) {
+                case 0 -> "Overview of the current workspace.";
+                case 1 -> "Recent changes in the workspace.";
+                default -> "Workspace settings.";
+            });
+            ui.separator();
+            ui.caption("Checkbox and switch");
+            this.updates = ui.checkbox("Check for updates", this.updates);
+            this.notifications = ui.toggleSwitch("Show notifications", this.notifications);
+            ui.separator();
+            ui.caption("Radio buttons");
+            ui.row(18, () -> {
+                for (var i = 0; i < DENSITIES.length; i++) {
+                    if (ui.radio(DENSITIES[i], this.density == i)) this.density = i;
+                }
+            });
+            ui.badge(DENSITIES[this.density], Tone.INFO);
+            ui.separator();
+            ui.caption("Segmented");
+            this.densityMode = ui.segmented(this.densityMode, "Grid", "List", "Details");
+        });
+    }
+
+    private void values(Ui ui, float width) {
+        ui.card(width, () -> {
+            ui.caption("Volume");
+            ui.badge(Math.round(this.volume * 100) + "%", Tone.INFO);
+            this.volume = ui.slider(this.volume);
+            ui.text("Drag the thumb or use the arrow keys. Home and End set the limits.");
+            ui.separator();
+            ui.caption("Progress");
+            ui.progress(this.volume);
+            ui.row(8, () -> {
+                ui.progressRing(this.volume);
+                ui.badge(Math.round(this.volume * 100) + "%", Tone.INFO);
+            });
+            ui.separator();
+            ui.caption("Number stepper");
+            this.seats = ui.numberInput(this.seats, 1, 8, 1);
+            ui.caption("Range slider");
+            this.range = ui.rangeSlider(this.range);
+            ui.text("%d%% to %d%%".formatted(Math.round(this.range.low() * 100), Math.round(this.range.high() * 100)));
+            ui.caption("Date and time");
+            ui.datePicker(this.due);
+            this.time = ui.timeInput(this.time, 15);
+            ui.field("Workspace name", "Enter a display name for the workspace.", this.workspaceName.text().isBlank(),
+                    () -> ui.textInput(this.workspaceName, "Workspace name"));
+        });
+    }
+
+    private void feedback(Ui ui, float width) {
+        ui.card(width, () -> {
+            ui.alert("The workspace is ready.", Tone.SUCCESS);
+            if (ui.button("Show notification", ButtonVariant.SECONDARY)) ui.toast("Changes saved", Tone.SUCCESS);
+            ui.row(8, () -> {
+                ui.badge("Draft", Tone.NEUTRAL);
+                ui.badge("In review", Tone.WARNING);
+                ui.badge("Action required", Tone.DANGER);
+            });
+            ui.separator();
+            ui.caption("Keyboard labels");
+            ui.row(8, () -> {
+                ui.kbd("⌘");
+                ui.kbd("Q");
+            });
+            ui.separator();
+            ui.caption("Motion");
+            ui.row(8, () -> {
+                this.busy = ui.toggleSwitch("Show loading", this.busy);
+                if (this.busy) ui.spinner();
+            });
+            if (this.busy) ui.indeterminateProgress();
+            if (ui.button("Change progress", ButtonVariant.OUTLINE)) {
+                this.targetProgress = this.targetProgress < 0.5 ? 0.86 : 0.30;
+            }
+            ui.caption("Eased transition");
+            ui.animatedProgress("workspace-progress", this.targetProgress);
+            ui.caption("Spring");
+            ui.progress(ui.spring("spring-progress", this.targetProgress, new Spring(18, 0.52)));
+        });
+    }
+
+    private void navigation(Ui ui, float width) {
+        ui.card(width, () -> {
+            ui.caption("Breadcrumb");
+            var destination = ui.breadcrumb(switch (this.path) {
+                case 0 -> new String[] {"Workspace"};
+                case 1 -> new String[] {"Workspace", "Projects"};
+                default -> new String[] {"Workspace", "Projects", "Release"};
+            });
+            if (destination >= 0) this.path = destination;
+            if (ui.button("Open Release", ButtonVariant.GHOST, this.path != 2)) this.path = 2;
+            ui.separator();
+            ui.caption("Pagination");
+            this.pageNumber = ui.pagination(this.pageNumber, 24);
+            ui.text("Page " + (this.pageNumber + 1) + " of 24");
+        });
+    }
+
+    private void data(Ui ui, float width) {
+        ui.card(width, () -> {
+            ui.caption("Table");
+            this.row = ui.table(new String[] {"Name", "Kind", "Modified"}, FILES, this.row, index -> FILES.get(index).getFirst());
+            if (this.row >= 0) ui.badge(FILES.get(this.row).getFirst() + " selected", Tone.INFO);
+            ui.caption("Virtual list");
+            ui.virtualList(this.records, 138, 36, 20_000, Integer::valueOf, index -> {
+                if (ui.navItem("Record " + (index + 1), index == this.record)) this.record = index;
+            });
+            ui.separator();
+            ui.caption("Tree");
+            this.folderOpen = ui.treeItem("Workspace", this.folderOpen, () -> {
+                var folders = List.of("Artwork", "Brief", "Research");
+                this.file = ui.list(this.file, folders, folders::get);
+            });
+            ui.labeledSeparator("Calendar");
+            ui.row(8, () -> {
+                if (ui.button("‹", ButtonVariant.OUTLINE)) this.month = this.month.minusMonths(1);
+                ui.badge(this.month.toString(), Tone.INFO);
+                if (ui.button("›", ButtonVariant.OUTLINE)) this.month = this.month.plusMonths(1);
+            });
+            this.day = ui.calendar(this.month, this.day);
+            ui.text("Selected date: " + this.day);
+            ui.separator();
+            ui.descriptionList(List.of(new Ui.Detail("Workspace", "Design"), new Ui.Detail("Access", "Team")));
+        });
+    }
+
+    private void panels(Ui ui, float width) {
+        ui.card(width, () -> {
+            ui.caption("Collapsible");
+            this.expanded = ui.collapsible("Release notes", this.expanded,
+                    () -> ui.text("The latest release includes keyboard and layout improvements."));
+            ui.caption("Accordion");
+            this.section = ui.accordion(this.section, new String[] {"General", "Members", "Security"}, section -> {
+                ui.text(switch (section) {
+                    case 0 -> "Set a workspace name and description.";
+                    case 1 -> "Manage access to the workspace.";
+                    default -> "Review sign-in and recovery settings.";
+                });
+            });
+            ui.separator();
+            ui.caption("Dialog");
+            if (ui.button("Open dialog", ButtonVariant.PRIMARY)) this.dialog.open();
+            ui.caption("Empty state");
+            ui.empty("No pending uploads", "New uploads will appear here.");
+        });
+    }
+
+    private void appearance(Ui ui, float width) {
+        ui.card(width, () -> {
+            ui.caption("Theme");
+            ui.row(18, () -> {
+                if (ui.radio("Light", !this.dark)) this.dark = false;
+                if (ui.radio("Dark", this.dark)) this.dark = true;
+            });
+            ui.separator();
+            ui.caption("Repaint diagnostics");
+            this.flashing = ui.checkbox("Highlight repainted areas", this.flashing);
+            var stats = ui.stats();
+            ui.liveText("Frame %d   |   %.2f ms   |   %,d pixels damaged".formatted(
+                    stats.frames(), stats.millis(), stats.repainted()));
+        });
+    }
+
+    void main() {
+        Niui.run(new Niui.WindowOptions("niui Components", 940, 545, 740, 480), this);
+    }
+}

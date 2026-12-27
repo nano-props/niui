@@ -86,6 +86,7 @@ final class Surface {
         var px1 = Math.min(clip.x1(), (int) Math.ceil(x1));
         var py0 = Math.max(clip.y0(), (int) Math.floor(y0));
         var py1 = Math.min(clip.y1(), (int) Math.ceil(y1));
+        if (px0 >= px1 || py0 >= py1) return;
         for (var py = py0; py < py1; py++) {
             var qy = Math.abs(py + 0.5 - my) - (hy - r);
             // Inside the corner rows (qy > 0), the distance is qy - r wherever qx <= 0. Between
@@ -104,8 +105,7 @@ final class Surface {
             if (inner >= 1 && fill >>> 24 == 255) {
                 this.span(rowStart + m0, m1 - m0, fill);
             } else {
-                if (inner > 0) this.blendSpan(rowStart + m0, m1 - m0, fill, alpha(inner));
-                if (outer > inner) this.blendSpan(rowStart + m0, m1 - m0, border, alpha(outer - inner));
+                this.blendShapeSpan(rowStart + m0, m1 - m0, fill, border, inner, outer - inner);
             }
             for (var pxi = m1; pxi < px1; pxi++) this.edge(rowStart + pxi, pxi, qy, mx, hx, r, bw, fill, border);
         }
@@ -119,8 +119,7 @@ final class Surface {
         var outer = coverage(0.5 - d);
         if (outer <= 0) return;
         var inner = bw > 0 ? coverage(0.5 - d - bw) : outer;
-        if (inner > 0) this.blend(i, fill, alpha(inner));
-        if (outer > inner) this.blend(i, border, alpha(outer - inner));
+        this.blendShapeSpan(i, 1, fill, border, inner, outer - inner);
     }
 
     void text(MacText.Line line, float x, float baseline, int color, Clip clip) {
@@ -175,6 +174,25 @@ final class Surface {
         for (var i = start; i < start + count; i++) this.blend(i, color, coverage);
     }
 
+    private void blendShapeSpan(int start, int count, int fill, int border, double inner, double edge) {
+        var fillWeight = (fill >>> 24) * inner;
+        var borderWeight = (border >>> 24) * edge;
+        if (borderWeight == 0) {
+            if (fillWeight > 0) this.blendSpan(start, count, fill, alpha(inner));
+        } else if (fillWeight == 0) {
+            this.blendSpan(start, count, border, alpha(edge));
+        } else {
+            // Fill and border cover disjoint parts of a pixel. Combine their premultiplied
+            // contributions before compositing over the destination.
+            var a = (int) Math.round(fillWeight + borderWeight);
+            if (a == 0) return;
+            var r = (int) Math.round((fill >> 16 & 255) * fillWeight + (border >> 16 & 255) * borderWeight);
+            var g = (int) Math.round((fill >> 8 & 255) * fillWeight + (border >> 8 & 255) * borderWeight);
+            var b = (int) Math.round((fill & 255) * fillWeight + (border & 255) * borderWeight);
+            for (var i = start; i < start + count; i++) this.sourceOver(i, a, r, g, b);
+        }
+    }
+
     /// Source over: a non-premultiplied color at `coverage` out of 255.
     private void blend(int i, int color, int coverage) {
         var a = div255((color >>> 24) * coverage + 127);
@@ -183,10 +201,16 @@ final class Surface {
             this.px.setAtIndex(JAVA_INT, i, color | 0xFF000000);
             return;
         }
-        int d = this.px.getAtIndex(JAVA_INT, i), inv = 255 - a;
-        var r = div255((color >> 16 & 255) * a + (d >> 16 & 255) * inv + 127);
-        var g = div255((color >> 8 & 255) * a + (d >> 8 & 255) * inv + 127);
-        var b = div255((color & 255) * a + (d & 255) * inv + 127);
+        this.sourceOver(i, a, (color >> 16 & 255) * a, (color >> 8 & 255) * a, (color & 255) * a);
+    }
+
+    /// Source over with premultiplied channels scaled by 255 to defer rounding.
+    private void sourceOver(int i, int a, int red, int green, int blue) {
+        var inv = 255 - a;
+        var d = inv == 0 ? 0 : this.px.getAtIndex(JAVA_INT, i);
+        var r = div255(red + (d >> 16 & 255) * inv + 127);
+        var g = div255(green + (d >> 8 & 255) * inv + 127);
+        var b = div255(blue + (d & 255) * inv + 127);
         var da = a + div255((d >>> 24) * inv + 127);
         this.px.setAtIndex(JAVA_INT, i, da << 24 | r << 16 | g << 8 | b);
     }

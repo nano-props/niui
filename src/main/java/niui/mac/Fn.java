@@ -58,7 +58,9 @@ final class Fn {
     static final MethodHandle V_PP_RECT = of(null, ADDRESS, ADDRESS, RECT);
     static final MethodHandle P_PPD = of(ADDRESS, ADDRESS, ADDRESS, JAVA_DOUBLE);
     static final MethodHandle J_PP = of(JAVA_LONG, ADDRESS, ADDRESS);
+    static final MethodHandle J_PPJ = of(JAVA_LONG, ADDRESS, ADDRESS, JAVA_LONG);
     static final MethodHandle S_PP = of(JAVA_SHORT, ADDRESS, ADDRESS);
+    static final MethodHandle B_PPPP = of(JAVA_BYTE, ADDRESS, ADDRESS, ADDRESS, ADDRESS);
     static final MethodHandle B_PP = of(JAVA_BYTE, ADDRESS, ADDRESS);
     static final MethodHandle D_PP = of(JAVA_DOUBLE, ADDRESS, ADDRESS);
     static final MethodHandle POINT_PP = of(POINT, ADDRESS, ADDRESS);
@@ -82,4 +84,8 @@ final class Fn {
     static final MethodHandle P_PPPJPP = of(ADDRESS, ADDRESS, ADDRESS, ADDRESS, JAVA_LONG, ADDRESS, ADDRESS);
     /// `CTLineGetTypographicBounds`.
     static final MethodHandle D_PPPP = of(JAVA_DOUBLE, ADDRESS, ADDRESS, ADDRESS, ADDRESS);
+    /// `CTLineGetOffsetForStringIndex`.
+    static final MethodHandle D_PJP = of(JAVA_DOUBLE, ADDRESS, JAVA_LONG, ADDRESS);
+    /// `CTLineGetStringIndexForPosition`.
+    static final MethodHandle J_P_POINT = of(JAVA_LONG, ADDRESS, POINT);
 }

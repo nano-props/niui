@@ -1,11 +1,13 @@
 package niui.mac;
 
 import static java.lang.foreign.ValueLayout.ADDRESS;
+import static java.lang.foreign.ValueLayout.JAVA_BYTE;
 import static java.lang.foreign.ValueLayout.JAVA_DOUBLE;
 
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.SegmentAllocator;
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -14,6 +16,7 @@ final class Mac {
     private Mac() {}
 
     static final MemorySegment NULL = MemorySegment.NULL;
+    private static final long NS_UTF8_STRING_ENCODING = 4;
 
     /// An `NSPoint`, copied out of native memory.
     record Point(double x, double y) {}
@@ -34,6 +37,14 @@ final class Mac {
             case Error e -> throw e;
             default -> new RuntimeException(t);
         };
+    }
+
+    static String string(MemorySegment nsString) {
+        if (nsString.equals(NULL)) return "";
+        var bytes = msg(nsString, sel("UTF8String"));
+        if (bytes.equals(NULL)) return "";
+        var length = msgLong(nsString, sel("lengthOfBytesUsingEncoding:"), NS_UTF8_STRING_ENCODING);
+        return new String(bytes.reinterpret(length).toArray(JAVA_BYTE), StandardCharsets.UTF_8);
     }
 
     static MemorySegment cls(String name) {
@@ -90,6 +101,11 @@ final class Mac {
         } catch (Throwable t) { throw fail(t); }
     }
 
+    static void setContentMinSize(MemorySegment window, double width, double height) {
+        // NSSize and NSPoint both pass two CGFloat values.
+        send(window, sel("setContentMinSize:"), new Point(width, height));
+    }
+
     static void send(MemorySegment self, MemorySegment sel, Rect r) {
         try (var a = Arena.ofConfined()) {
             Fn.V_PP_RECT.invokeExact(Sym.objc_msgSend, self, sel, doubles(a, r.x(), r.y(), r.width(), r.height()));
@@ -120,6 +136,10 @@ final class Mac {
         try { return (long) Fn.J_PP.invokeExact(Sym.objc_msgSend, self, sel); } catch (Throwable t) { throw fail(t); }
     }
 
+    private static long msgLong(MemorySegment self, MemorySegment sel, long arg) {
+        try { return (long) Fn.J_PPJ.invokeExact(Sym.objc_msgSend, self, sel, arg); } catch (Throwable t) { throw fail(t); }
+    }
+
     static int msgShort(MemorySegment self, MemorySegment sel) {
         try { return ((short) Fn.S_PP.invokeExact(Sym.objc_msgSend, self, sel)) & 0xFFFF; } catch (Throwable t) { throw fail(t); }
     }
@@ -140,8 +160,12 @@ final class Mac {
     }
 
     static Rect msgRect(MemorySegment self, MemorySegment sel) {
+        return callRect(Sym.objc_msgSend, self, sel);
+    }
+
+    static Rect callRect(MemorySegment function, MemorySegment first, MemorySegment second) {
         try {
-            var r = (MemorySegment) Fn.RECT_PP.invokeExact(Sym.objc_msgSend, RESULT, self, sel);
+            var r = (MemorySegment) Fn.RECT_PP.invokeExact(function, RESULT, first, second);
             return new Rect(r.getAtIndex(JAVA_DOUBLE, 0), r.getAtIndex(JAVA_DOUBLE, 1),
                     r.getAtIndex(JAVA_DOUBLE, 2), r.getAtIndex(JAVA_DOUBLE, 3));
         } catch (Throwable t) { throw fail(t); }

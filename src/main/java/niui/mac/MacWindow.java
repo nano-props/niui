@@ -15,7 +15,9 @@ import java.util.List;
 import niui.App;
 import niui.Cmd;
 import niui.Input;
+import niui.Niui.WindowOptions;
 import niui.Stats;
+import niui.Theme;
 import niui.Ui;
 
 /// A Cocoa window driven by its own event loop: wait for an event, pass it to AppKit, build the
@@ -23,55 +25,87 @@ import niui.Ui;
 public final class MacWindow {
     private static final long TITLED = 1, CLOSABLE = 2, MINIATURIZABLE = 4, RESIZABLE = 8;
     private static final int LEFT_DOWN = 1, LEFT_UP = 2, MOVED = 5, LEFT_DRAGGED = 6, KEY_DOWN = 10, KEY_UP = 11;
-    private static final long COMMAND = 1L << 20;
-    private static final int KEY_Q = 12;
-    private static final int MAX_PASSES = 4;
-    /// How far text may draw outside its measured box, in logical pixels: accents, emoji and antialiasing.
-    private static final float TEXT_OVERHANG = 1;
+    private static final int SCROLL_WHEEL = 22;
+    private static final long SHIFT = 1L << 17, CONTROL = 1L << 18, OPTION = 1L << 19, COMMAND = 1L << 20;
     /// How soon to look again at surfaces the compositor still held, to make them purgeable.
     private static final double RELEASE_DELAY = 0.1;
+    private static final long FRAME_INTERVAL = 1_000_000_000L / 60;
     /// Writes each presented frame to this PNG path. `%d` in it becomes the frame number.
     private static final String SNAPSHOT = System.getenv("NIUI_SNAPSHOT");
 
     private final App app;
-    private final MacText text = new MacText();
-    private final Ui ui = new Ui(this.text);
+    private final MacText text;
+    private Rasterizer rasterizer;
+    private final Ui ui;
     private final Input input = new Input();
-    private final MemorySegment nsApp, window, view, distantFuture;
+    private final MemorySegment nsApp, window, view, distantFuture, workspace;
     private final Presenter presenter;
     private int width, height;
     private double scale;
     private List<Cmd> previous = List.of();
     private long frames;
     private boolean flashing;
+    private boolean fullPaint, pendingPresent;
+    private long nextFrame;
+    private Theme theme = Theme.LIGHT;
 
-    public static void run(String title, int width, int height, App app) {
+    public static void run(WindowOptions options, App app) {
         if (!Mac.onMainThread()) {
             throw new IllegalStateException("AppKit needs the main thread: run the JVM with -XstartOnFirstThread");
         }
-        new MacWindow(title, width, height, app).loop();
+        var pool = Mac.call(Sym.objc_autoreleasePoolPush);
+        try (var text = new MacText()) {
+            var nsApp = msg(cls("NSApplication"), sel("sharedApplication"));
+            send(nsApp, sel("setActivationPolicy:"), 0L);
+            send(nsApp, sel("finishLaunching"));
+            var window = Mac.initWindow(msg(cls("NSWindow"), sel("alloc")), options.width(), options.height(),
+                    TITLED | CLOSABLE | MINIATURIZABLE | RESIZABLE);
+            if (window.equals(NULL)) throw new IllegalStateException("Could not create the AppKit window");
+            send(window, sel("setReleasedWhenClosed:"), false);
+            try {
+                new MacWindow(options, app, text, nsApp, window).show();
+            } finally {
+                try {
+                    send(window, sel("close"));
+                } finally {
+                    send(window, sel("release"));
+                }
+            }
+        } finally {
+            Mac.run(Sym.objc_autoreleasePoolPop, pool);
+        }
     }
 
-    private MacWindow(String title, int width, int height, App app) {
+    private MacWindow(WindowOptions options, App app, MacText text, MemorySegment nsApp, MemorySegment window) {
         this.app = app;
-        this.nsApp = msg(cls("NSApplication"), sel("sharedApplication"));
-        send(this.nsApp, sel("setActivationPolicy:"), 0L);
-        send(this.nsApp, sel("finishLaunching"));
-        this.window = Mac.initWindow(msg(cls("NSWindow"), sel("alloc")), width, height,
-                TITLED | CLOSABLE | MINIATURIZABLE | RESIZABLE);
-        try (var a = Arena.ofConfined()) {
-            send(this.window, sel("setTitle:"), msg(cls("NSString"), sel("stringWithUTF8String:"), a.allocateFrom(title)));
+        this.text = text;
+        this.ui = new Ui(text);
+        this.input.clipboard = new MacClipboard();
+        this.nsApp = nsApp;
+        this.window = window;
+        this.workspace = msg(cls("NSWorkspace"), sel("sharedWorkspace"));
+        if (options.minWidth() > 0 || options.minHeight() > 0) {
+            Mac.setContentMinSize(this.window, options.minWidth(), options.minHeight());
         }
-        send(this.window, sel("setReleasedWhenClosed:"), false);
+        try (var a = Arena.ofConfined()) {
+            send(this.window, sel("setTitle:"), msg(cls("NSString"), sel("stringWithUTF8String:"), a.allocateFrom(options.title())));
+        }
         send(this.window, sel("setAcceptsMouseMovedEvents:"), true);
         send(this.window, sel("center"));
         this.view = msg(this.window, sel("contentView"));
         send(this.view, sel("setWantsLayer:"), true);
-        this.presenter = new Presenter(this.view);
-        send(this.window, sel("makeKeyAndOrderFront:"), NULL);
-        send(this.nsApp, sel("activateIgnoringOtherApps:"), true);
         this.distantFuture = msg(cls("NSDate"), sel("distantFuture"));
-        this.pointer(Mac.msgPoint(this.window, sel("mouseLocationOutsideOfEventStream")));
+        this.presenter = new Presenter(this.view);
+    }
+
+    private void show() {
+        try (this.presenter) {
+            send(this.window, sel("makeKeyAndOrderFront:"), NULL);
+            send(this.nsApp, sel("activateIgnoringOtherApps:"), true);
+            movePointer(this.input, Mac.msgPoint(this.window, sel("mouseLocationOutsideOfEventStream")),
+                    Mac.msgRect(this.view, sel("bounds")).height());
+            this.loop();
+        }
     }
 
     private void loop() {
@@ -81,12 +115,22 @@ public final class MacWindow {
             try {
                 // Wait for the next event; if the compositor still holds a surface, also wake
                 // shortly to make it purgeable.
-                var until = this.presenter.releaseIdle()
-                        ? msg(cls("NSDate"), sel("dateWithTimeIntervalSinceNow:"), RELEASE_DELAY)
+                var releasePending = this.presenter.releaseIdle();
+                var frameAt = this.ui.nextWakeNanos();
+                if (this.needsFrame()) frameAt = Math.min(frameAt, this.nextFrame);
+                if (frameAt != Long.MAX_VALUE && (!Mac.msgBool(this.window, sel("isVisible"))
+                        || Mac.msgBool(this.window, sel("isMiniaturized"))
+                        || Mac.msgBool(this.nsApp, sel("isHidden")))) frameAt = Long.MAX_VALUE;
+                var delay = frameAt == Long.MAX_VALUE ? Double.POSITIVE_INFINITY
+                        : Math.max(0, frameAt - System.nanoTime()) / 1e9;
+                if (releasePending) delay = Math.min(delay, RELEASE_DELAY);
+                var until = Double.isFinite(delay)
+                        ? msg(cls("NSDate"), sel("dateWithTimeIntervalSinceNow:"), delay)
                         : this.distantFuture;
                 var event = Mac.nextEvent(this.nsApp, until);
-                if (event.equals(NULL)) continue;
-                if (this.handle(event)) return;
+                if (event.equals(NULL)) {
+                    if (frameAt == Long.MAX_VALUE || System.nanoTime() - frameAt < 0) continue;
+                } else if (this.handle(event)) return;
                 if (Mac.msgBool(this.window, sel("isVisible"))) {
                     this.frame();
                 } else if (!Mac.msgBool(this.window, sel("isMiniaturized")) && !Mac.msgBool(this.nsApp, sel("isHidden"))) {
@@ -99,42 +143,107 @@ public final class MacWindow {
         }
     }
 
-    /// Records pointer input and passes the event on to AppKit. Returns true to quit.
+    /// Records widget input and forwards AppKit's pointer and window events. Returns true to quit.
     private boolean handle(MemorySegment event) {
-        switch ((int) Mac.msgLong(event, sel("type"))) {
+        var type = (int) Mac.msgLong(event, sel("type"));
+        switch (type) {
             case KEY_DOWN -> {
-                var flags = Mac.msgLong(event, sel("modifierFlags"));
-                // Keys are not passed on: no view takes them yet, so AppKit would beep.
-                return (flags & COMMAND) != 0 && Mac.msgShort(event, sel("keyCode")) == KEY_Q;
+                if (!Mac.msgBool(this.window, sel("isKeyWindow"))) return false;
+                var flags = readModifiers(this.input, event);
+                this.input.repeat = Mac.msgBool(event, sel("isARepeat"));
+                if ((flags & COMMAND) != 0) {
+                    var command = Mac.string(msg(event, sel("charactersIgnoringModifiers")));
+                    if (command.equalsIgnoreCase("q")) return true;
+                    this.input.key = switch (command.toLowerCase(java.util.Locale.ROOT)) {
+                        case "a" -> Input.Key.SELECT_ALL;
+                        case "c" -> Input.Key.COPY;
+                        case "x" -> Input.Key.CUT;
+                        case "v" -> Input.Key.PASTE;
+                        default -> null;
+                    };
+                } else if ((flags & CONTROL) == 0) {
+                    var code = Mac.msgShort(event, sel("keyCode"));
+                    if ((flags & OPTION) == 0) this.input.key = key(code);
+                    if (this.input.key == null || this.input.key == Input.Key.SPACE) {
+                        this.input.text = Mac.string(msg(event, sel("characters")));
+                    }
+                }
+                return false;
             }
             case KEY_UP -> {
                 return false;
             }
-            case LEFT_DOWN -> {
-                this.pointer(Mac.msgPoint(event, sel("locationInWindow")));
-                this.input.down = true;
-                this.input.pressed = true;
-            }
-            case LEFT_UP -> {
-                this.pointer(Mac.msgPoint(event, sel("locationInWindow")));
-                this.input.down = false;
-                this.input.released = true;
-            }
-            case MOVED, LEFT_DRAGGED -> this.pointer(Mac.msgPoint(event, sel("locationInWindow")));
+            case LEFT_DOWN, LEFT_UP, LEFT_DRAGGED, MOVED, SCROLL_WHEEL ->
+                    readPointer(this.input, event, type, Mac.msgRect(this.view, sel("bounds")).height());
             default -> {}
         }
         send(this.nsApp, sel("sendEvent:"), event);
         return false;
     }
 
+    private static Input.Key key(int code) {
+        return switch (code) {
+            case 48 -> Input.Key.TAB;
+            case 49 -> Input.Key.SPACE;
+            case 36, 76 -> Input.Key.ENTER;
+            case 53 -> Input.Key.ESCAPE;
+            case 123 -> Input.Key.LEFT;
+            case 124 -> Input.Key.RIGHT;
+            case 125 -> Input.Key.DOWN;
+            case 126 -> Input.Key.UP;
+            case 115 -> Input.Key.HOME;
+            case 119 -> Input.Key.END;
+            case 51 -> Input.Key.BACKSPACE;
+            case 117 -> Input.Key.DELETE;
+            default -> null;
+        };
+    }
+
+    private static long readModifiers(Input input, MemorySegment event) {
+        var flags = Mac.msgLong(event, sel("modifierFlags"));
+        input.shift = (flags & SHIFT) != 0;
+        return flags;
+    }
+
+    static void readPointer(Input input, MemorySegment event, int type, double contentHeight) {
+        readModifiers(input, event);
+        movePointer(input, Mac.msgPoint(event, sel("locationInWindow")), contentHeight);
+        switch (type) {
+            case LEFT_DOWN -> {
+                input.down = true;
+                input.pressed = true;
+            }
+            case LEFT_UP -> {
+                input.down = false;
+                input.released = true;
+            }
+            case LEFT_DRAGGED -> input.dragged = true;
+            case SCROLL_WHEEL -> {
+                var unit = Mac.msgBool(event, sel("hasPreciseScrollingDeltas")) ? 1 : 16;
+                input.scrollY += Mac.msgDouble(event, sel("scrollingDeltaY")) * unit;
+            }
+            default -> {}
+        }
+    }
+
     /// Takes a point in window coordinates, with y up from the bottom.
-    private void pointer(Mac.Point point) {
-        var contentHeight = Mac.msgRect(this.view, sel("bounds")).height();
-        this.input.mouseX = (float) point.x();
-        this.input.mouseY = (float) (contentHeight - point.y());
+    private static void movePointer(Input input, Mac.Point point, double contentHeight) {
+        input.mouseX = (float) point.x();
+        input.mouseY = (float) (contentHeight - point.y());
+    }
+
+    private boolean needsFrame() {
+        return this.pendingPresent || this.ui.needsFrame();
     }
 
     private void frame() {
+        var nowNanos = System.nanoTime();
+        if (!this.needsFrame()) {
+            this.nextFrame = nowNanos + FRAME_INTERVAL;
+        } else {
+            var elapsed = nowNanos - this.nextFrame;
+            if (elapsed >= 0) this.nextFrame += (elapsed / FRAME_INTERVAL + 1) * FRAME_INTERVAL;
+        }
         var bounds = Mac.msgRect(this.view, sel("bounds"));
         var scale = Mac.msgDouble(this.window, sel("backingScaleFactor"));
         int pw = (int) Math.round(bounds.width() * scale), ph = (int) Math.round(bounds.height() * scale);
@@ -144,50 +253,38 @@ public final class MacWindow {
             this.width = pw;
             this.height = ph;
             this.scale = scale;
+            this.rasterizer = new Rasterizer(this.text, pw, ph, scale);
             this.presenter.resize(bounds, pw, ph, scale);
+            this.fullPaint = true;
         }
 
-        // Build until stable: a click changes state that widgets above it have already shown.
-        for (var pass = 0; pass < MAX_PASSES; pass++) {
-            this.ui.begin(this.input, (float) bounds.width(), (float) bounds.height());
-            this.app.ui(this.ui);
-            var changed = this.ui.end();
-            this.input.consumeEdges();
-            if (!changed) break;
-        }
+        this.ui.reducedMotion(Mac.msgBool(this.workspace, sel("accessibilityDisplayShouldReduceMotion")));
+        this.ui.build(this.app, this.input, (float) bounds.width(), (float) bounds.height());
         var now = this.ui.commands();
         // Turning paint flashing off repaints everything, to clear the old tints.
-        var full = resized || this.flashing && !this.ui.paintFlashing;
-        this.flashing = this.ui.paintFlashing;
-        var damage = full ? Region.of(new Surface.Clip(0, 0, this.width, this.height)) : this.damage(this.previous, now);
-        if (damage.isEmpty()) return;
+        var nextTheme = this.ui.theme();
+        var nextFlashing = this.ui.highlightRepaints();
+        var full = this.fullPaint || !nextTheme.equals(this.theme) || this.flashing && !nextFlashing;
+        var damage = full ? Region.of(this.rasterizer.viewport()) : this.rasterizer.damage(this.previous, now);
+        if (damage.isEmpty()) {
+            this.pendingPresent = false;
+            return;
+        }
 
         var start = System.nanoTime();
-        this.presenter.present(damage, (surface, repaint) -> {
-            this.draw(now, surface, repaint);
+        var tint = nextFlashing
+                ? 0x30000000 | (Integer.rotateLeft(0x00E0408F, (int) (this.frames % 3) * 8) & 0xFFFFFF)
+                : 0;
+        this.pendingPresent = !this.presenter.present(damage, (surface, repaint) -> {
+            this.rasterizer.draw(now, surface, repaint, nextTheme.background(), tint);
             this.snapshot(surface);
         });
+        if (this.pendingPresent) return;
+        this.fullPaint = false;
+        this.theme = nextTheme;
+        this.flashing = nextFlashing;
         this.previous = List.copyOf(now);
         this.ui.stats(new Stats(++this.frames, (System.nanoTime() - start) / 1e6, damage.area()));
-    }
-
-    private void draw(List<Cmd> cmds, Surface surface, Region region) {
-        for (var clip : region.rects()) {
-            surface.fill(clip, Ui.BG);
-            for (var cmd : cmds) {
-                if (clip.intersect(this.clip(cmd)).isEmpty()) continue;
-                switch (cmd) {
-                    case Cmd.Box(var x, var y, var w, var h, var radius, var fill, var border, var borderWidth) ->
-                            surface.roundRect(x, y, w, h, radius, fill, border, borderWidth, clip);
-                    case Cmd.Text(var x, _, _, _, var s, var size, var bold, var color, var baseline, _) ->
-                            surface.text(this.text.line(s, size, bold), x, baseline, color, clip);
-                }
-            }
-            if (this.ui.paintFlashing) {
-                var hue = Integer.rotateLeft(0x00E0408F, (int) (this.frames % 3) * 8) & 0xFFFFFF;
-                surface.tint(clip, 0x30000000 | hue);
-            }
-        }
     }
 
     private void snapshot(Surface surface) {
@@ -197,44 +294,5 @@ public final class MacWindow {
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
-    }
-
-    /// What changed since the last frame: where each changed command was and is now.
-    private Region damage(List<Cmd> before, List<Cmd> now) {
-        var region = new Region();
-        if (before.size() != now.size()) {
-            region.add(new Surface.Clip(0, 0, this.width, this.height));
-            return region;
-        }
-        for (var i = 0; i < now.size(); i++) {
-            Cmd a = before.get(i), b = now.get(i);
-            if (same(a, b)) continue;
-            region.add(this.clip(a));
-            region.add(this.clip(b));
-        }
-        if (region.isEmpty()) return region;
-        for (var i = 0; i < now.size(); i++) {
-            if (now.get(i) instanceof Cmd.Text t && t.live()) {
-                region.add(this.clip(before.get(i)));
-                region.add(this.clip(t));
-            }
-        }
-        return region;
-    }
-
-    /// Two commands are the same if they are equal, or if both are live texts.
-    private static boolean same(Cmd a, Cmd b) {
-        return a instanceof Cmd.Text ta && ta.live() && b instanceof Cmd.Text tb && tb.live() || a.equals(b);
-    }
-
-    /// Where `c` may draw, in physical pixels: its box, plus the overhang for text, plus a pixel
-    /// for antialiasing.
-    private Surface.Clip clip(Cmd c) {
-        var pad = c instanceof Cmd.Text ? TEXT_OVERHANG : 0;
-        return new Surface.Clip(
-                Math.max(0, (int) Math.floor((c.x() - pad) * this.scale) - 1),
-                Math.max(0, (int) Math.floor((c.y() - pad) * this.scale) - 1),
-                Math.min(this.width, (int) Math.ceil((c.x() + c.w() + pad) * this.scale) + 1),
-                Math.min(this.height, (int) Math.ceil((c.y() + c.h() + pad) * this.scale) + 1));
     }
 }

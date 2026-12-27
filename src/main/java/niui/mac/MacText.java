@@ -10,17 +10,38 @@ import java.lang.foreign.MemorySegment;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
+import niui.Cmd;
 import niui.Fonts;
 
 /// Text through CoreText: macOS provides the system font, shaping and font fallback (CJK, emoji).
 /// Each line is shaped once and cached; CoreGraphics draws it, with its own glyph cache.
-final class MacText implements Fonts {
+final class MacText implements Fonts, AutoCloseable {
     private static final int UTF8 = 0x08000100;
     private static final int UI_FONT_SYSTEM = 2, UI_FONT_EMPHASIZED = 3;
     private static final int MAX_LINES = 1024;
+    // Bitmap glyphs and antialiasing can extend past CoreText's reported image bounds.
+    private static final int GLYPH_PAD = 2;
 
     /// A shaped `CTLine`, released when the cache is cleared.
-    record Line(MemorySegment ref, Metrics metrics) {}
+    static final class Line {
+        private final MemorySegment ref;
+        private final Metrics metrics;
+        private Mac.Rect ink;
+
+        Line(MemorySegment ref, Metrics metrics) {
+            this.ref = ref;
+            this.metrics = metrics;
+        }
+
+        MemorySegment ref() { return this.ref; }
+
+        Metrics metrics() { return this.metrics; }
+
+        Mac.Rect ink() {
+            if (this.ink == null) this.ink = Mac.callRect(Sym.CTLineGetImageBounds, this.ref, NULL);
+            return this.ink;
+        }
+    }
 
     private record Key(String text, float size, boolean bold) {}
 
@@ -28,10 +49,60 @@ final class MacText implements Fonts {
 
     private final Map<Key, Line> lines = new HashMap<>();
     private final Map<Style, MemorySegment> attributes = new HashMap<>();
+    private final Arena scratch = Arena.ofConfined();
+    private final MemorySegment secondaryOffset = this.scratch.allocate(JAVA_DOUBLE);
+
+    @Override
+    public void close() {
+        try {
+            this.clearLines();
+            this.attributes.values().forEach(value -> Mac.run(Sym.CFRelease, value));
+            this.attributes.clear();
+        } finally {
+            this.scratch.close();
+        }
+    }
 
     @Override
     public Metrics measure(String text, float size, boolean bold) {
         return this.line(text, size, bold).metrics();
+    }
+
+    /// Physical paint bounds, including glyph overhang and rasterization padding.
+    Surface.Clip paintBounds(Cmd.Text text, double scale) {
+        if (text.text().isEmpty() || text.color() >>> 24 == 0) return new Surface.Clip(0, 0, 0, 0);
+        var ink = this.line(text.text(), text.size(), text.bold()).ink();
+        // CoreText can return an empty rectangle for a line without ink.
+        if (!(ink.width() > 0 && ink.height() > 0)) return new Surface.Clip(0, 0, 0, 0);
+        var left = text.x() + ink.x();
+        var bottom = text.baseline() - ink.y();
+        return new Surface.Clip(
+                (int) Math.floor(left * scale) - GLYPH_PAD,
+                (int) Math.floor((bottom - ink.height()) * scale) - GLYPH_PAD,
+                (int) Math.ceil((left + ink.width()) * scale) + GLYPH_PAD,
+                (int) Math.ceil(bottom * scale) + GLYPH_PAD);
+    }
+
+    @Override
+    public CaretOffsets caretOffsets(String text, float size, int offset) {
+        if (text.isEmpty()) return new CaretOffsets(0, 0);
+        var line = this.line(text, size, false);
+        try {
+            var primary = (double) Fn.D_PJP.invokeExact(Sym.CTLineGetOffsetForStringIndex,
+                    line.ref(), (long) offset, this.secondaryOffset);
+            return new CaretOffsets((float) primary, (float) this.secondaryOffset.get(JAVA_DOUBLE, 0));
+        } catch (Throwable t) { throw fail(t); }
+    }
+
+    @Override
+    public int textIndex(String text, float size, float x) {
+        if (text.isEmpty()) return 0;
+        var line = this.line(text, size, false);
+        try (var a = Arena.ofConfined()) {
+            var point = a.allocateFrom(JAVA_DOUBLE, (double) x, 0);
+            var index = (long) Fn.J_P_POINT.invokeExact(Sym.CTLineGetStringIndexForPosition, line.ref(), point);
+            return index >= 0 && index <= text.length() ? (int) index : -1;
+        } catch (Throwable t) { throw fail(t); }
     }
 
     /// The shaped line. Use it at once: a later call may clear the cache and release it.
@@ -39,14 +110,16 @@ final class MacText implements Fonts {
         var key = new Key(text, size, bold);
         var line = this.lines.get(key);
         if (line == null) {
-            if (this.lines.size() >= MAX_LINES) {
-                this.lines.values().forEach(l -> Mac.run(Sym.CFRelease, l.ref()));
-                this.lines.clear();
-            }
+            if (this.lines.size() >= MAX_LINES) this.clearLines();
             line = create(text, this.attributes.computeIfAbsent(new Style(size, bold), MacText::attributes));
             this.lines.put(key, line);
         }
         return line;
+    }
+
+    private void clearLines() {
+        this.lines.values().forEach(line -> Mac.run(Sym.CFRelease, line.ref()));
+        this.lines.clear();
     }
 
     /// A CoreText attribute dictionary: the system font, colored by the context's fill color.

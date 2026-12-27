@@ -1,0 +1,208 @@
+package niui;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.YearMonth;
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+final class UiControlsTest extends UiTestSupport {
+    @Test
+    void sliderUsesStoredValue() {
+        var slider = new App() {
+            double value;
+
+            @Override
+            public void ui(Ui ui) {
+                ui.caption("Value " + this.value);
+                this.value = Math.round(ui.slider(this.value) * 4) / 4.0;
+            }
+        };
+
+        this.frame(slider);
+        this.input.mouseX = 75;
+        this.input.mouseY = 24;
+        this.input.down = this.input.pressed = true;
+        this.checkSlider(slider, 0.25);
+
+        this.input.mouseX = 150;
+        this.input.dragged = true;
+        this.checkSlider(slider, 0.75);
+
+        this.input.mouseX = 145;
+        this.checkSlider(slider, 0.75);
+
+        this.input.mouseX = 220;
+        this.input.down = false;
+        this.input.released = true;
+        this.checkSlider(slider, 1.0);
+    }
+
+    private void checkSlider(App slider, double expected) {
+        this.frame(slider);
+        var caption = (Cmd.Text) this.ui.commands().getFirst();
+        var thumb = (Cmd.Box) this.ui.commands().getLast();
+        assertEquals("Value " + expected, caption.text(), "Caption should show the stored value");
+        assertEquals(184 * expected, thumb.x(), "Thumb should match the stored value");
+    }
+
+    @Test
+    void rangeThumbsStayOrdered() {
+        var range = new Ui.Range[] {new Ui.Range(0.25, 0.75)};
+        App app = ui -> range[0] = ui.rangeSlider(range[0]);
+        this.frame(app);
+        this.tab(app, false);
+        this.input.key = Input.Key.END;
+        this.frame(app);
+        assertEquals(new Ui.Range(0.75, 0.75), range[0], "Lower thumb must stop at the upper thumb");
+        this.tab(app, false);
+        this.input.key = Input.Key.END;
+        this.frame(app);
+        assertEquals(new Ui.Range(0.75, 1), range[0], "Upper thumb should reach the endpoint");
+    }
+
+    @Test
+    void hidingRangeThumbsDoesNotGiveTheirFocusToTheNextButton() {
+        var width = new int[] {100};
+        var activated = new int[1];
+        App app = ui -> {
+            ui.column(width[0], 0, () -> ui.rangeSlider(new Ui.Range(0.25, 0.75)));
+            if (ui.button("Delete", ButtonVariant.DANGER)) activated[0]++;
+        };
+        this.frame(app);
+        this.tab(app, false);
+        width[0] = 12;
+        this.frame(app);
+        this.input.key = Input.Key.ENTER;
+        this.frame(app);
+        assertEquals(0, activated[0]);
+
+        this.tab(app, false);
+        this.input.key = Input.Key.ENTER;
+        this.frame(app);
+        assertEquals(1, activated[0]);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void changedChoicesCancelAChoicePress(boolean segmented) {
+        var labels = new String[] {"Save", "Delete"};
+        var selected = new int[] {1};
+        App app = ui -> selected[0] = segmented ? ui.segmented(selected[0], labels) : ui.tabs(selected[0], labels);
+        this.frame(app);
+        this.input.mouseX = 30;
+        this.input.mouseY = 12;
+        this.input.down = this.input.pressed = true;
+        this.frame(app);
+
+        labels[0] = "Delete";
+        labels[1] = "Save";
+        this.input.down = false;
+        this.input.released = true;
+        this.frame(app);
+        assertEquals(1, selected[0]);
+
+        this.input.down = this.input.pressed = true;
+        this.frame(app);
+        this.input.down = false;
+        this.input.released = true;
+        this.frame(app);
+        assertEquals(0, selected[0]);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"list", "table", "tabs", "segmented", "pagination", "accordion"})
+    void shrinkingChoicesUpdatesAnEarlierLabelInTheSameFrame(String control) {
+        var rows = new ArrayList<>(List.of("One", "Two"));
+        var selected = new int[] {1};
+        App app = ui -> {
+            ui.text("Selection " + selected[0]);
+            selected[0] = switch (control) {
+                case "list" -> ui.list(selected[0], rows, rows::get);
+                case "table" -> ui.table(new String[] {"Name"}, rows.stream().map(List::of).toList(),
+                        selected[0], rows::get);
+                case "tabs" -> ui.tabs(selected[0], rows.toArray(String[]::new));
+                case "segmented" -> ui.segmented(selected[0], rows.toArray(String[]::new));
+                case "pagination" -> ui.pagination(selected[0], rows.size());
+                case "accordion" -> ui.accordion(selected[0], rows.toArray(String[]::new), index -> {});
+                default -> throw new AssertionError(control);
+            };
+        };
+        this.frame(app);
+        rows.removeLast();
+        this.frame(app);
+        var expected = switch (control) {
+            case "list", "table", "accordion" -> -1;
+            default -> 0;
+        };
+        assertEquals(expected, selected[0]);
+        var label = (Cmd.Text) this.ui.commands().getFirst();
+        assertEquals("Selection " + expected, label.text());
+    }
+
+    @Test
+    void ignoringACorrectedValueDoesNotKeepRebuilding() {
+        var passes = new int[1];
+        this.frame(ui -> {
+            passes[0]++;
+            assertEquals(0, ui.tabs(9, "Only tab"));
+        });
+        assertEquals(2, passes[0]);
+        assertFalse(this.ui.needsFrame());
+    }
+
+    @Test
+    void calendarIncludesLeapDay() {
+        var selected = new LocalDate[] {null};
+        App calendar = ui -> selected[0] = ui.calendar(YearMonth.of(2024, 2), selected[0]);
+        this.frame(calendar);
+        assertTrue(this.ui.commands().stream().anyMatch(c -> c instanceof Cmd.Text t && t.text().equals("29")),
+                "A leap-year February should contain day 29");
+        this.tab(calendar, true);
+        this.input.key = Input.Key.ENTER;
+        this.frame(calendar);
+        assertEquals(LocalDate.of(2024, 2, 29), selected[0], "The last keyboard target should select leap day");
+    }
+
+    @Test
+    void timeStepperWrapsAtMidnight() {
+        var time = new LocalTime[] {LocalTime.of(23, 55)};
+        App app = ui -> time[0] = ui.timeInput(time[0], 15);
+        this.frame(app);
+        this.tab(app, true);
+        this.input.key = Input.Key.ENTER;
+        this.frame(app);
+        assertEquals(LocalTime.of(0, 10), time[0], "Stepping forward should wrap at midnight");
+    }
+
+    @Test
+    void paginationPreservesNextPositionAndFocusAtAnEllipsis() {
+        var page = new int[] {3};
+        App app = ui -> page[0] = ui.pagination(page[0], 24);
+        assertTrue(this.ui.build(app, this.input, 500, 240));
+        var next = this.ui.commands().stream()
+                .filter(command -> command instanceof Cmd.Text label && label.text().equals("›"))
+                .findFirst().orElseThrow();
+        this.input.mouseX = next.x() + 12;
+        this.input.mouseY = 16;
+
+        for (var expected = 4; expected <= 5; expected++) {
+            this.input.down = this.input.pressed = true;
+            assertTrue(this.ui.build(app, this.input, 500, 240));
+            this.input.down = false;
+            this.input.released = true;
+            assertTrue(this.ui.build(app, this.input, 500, 240));
+            assertEquals(expected, page[0]);
+        }
+        this.input.key = Input.Key.ENTER;
+        assertTrue(this.ui.build(app, this.input, 500, 240));
+        assertEquals(6, page[0], "The next button should keep keyboard focus");
+    }
+}

@@ -21,13 +21,12 @@ import java.util.function.BiConsumer;
 /// a free one, up to [#MAX_SURFACES]. That surface may be a few frames old, so the frame repaints
 /// its own damage plus the damage of the frames since. Surfaces that are not shown become
 /// purgeable once the compositor lets go of them, so they stop counting as process memory.
-final class Presenter {
+final class Presenter implements AutoCloseable {
     private static final int MAX_SURFACES = 3;
     private static final int BGRA = 'B' << 24 | 'G' << 16 | 'R' << 8 | 'A';
     private static final int NUMBER_SINT32 = 3;
     private static final int NON_VOLATILE = 0, VOLATILE = 1, EMPTY = 2;
-    /// How long to wait for the compositor to free a surface before drawing into the oldest.
-    private static final long WAIT_NANOS = 16_000_000;
+    private enum Contents { RETAINED, LOST, UNAVAILABLE }
 
     private static final class Buffer {
         final MemorySegment ref;
@@ -43,14 +42,14 @@ final class Presenter {
 
         boolean inUse() { return Mac.callBool(Sym.IOSurfaceIsInUse, this.ref); }
 
-        /// Returns true if the system reclaimed the content while it was purgeable.
-        boolean purgeable(boolean purgeable) {
-            if (purgeable == this.purgeable) return false;
-            this.purgeable = purgeable;
+        Contents purgeable(boolean purgeable) {
+            if (purgeable == this.purgeable) return Contents.RETAINED;
             try (var a = Arena.ofConfined()) {
                 var old = a.allocate(JAVA_INT);
-                Mac.callInt(Sym.IOSurfaceSetPurgeable, this.ref, purgeable ? VOLATILE : NON_VOLATILE, old);
-                return !purgeable && old.get(JAVA_INT, 0) == EMPTY;
+                var status = Mac.callInt(Sym.IOSurfaceSetPurgeable, this.ref, purgeable ? VOLATILE : NON_VOLATILE, old);
+                if (status != 0) return Contents.UNAVAILABLE;
+                this.purgeable = purgeable;
+                return !purgeable && old.get(JAVA_INT, 0) == EMPTY ? Contents.LOST : Contents.RETAINED;
             }
         }
     }
@@ -86,6 +85,22 @@ final class Presenter {
         if (width == this.width && height == this.height) return;
         this.width = width;
         this.height = height;
+        this.releaseBuffers();
+    }
+
+    @Override
+    public void close() {
+        try {
+            transaction(() -> {
+                send(this.layer, sel("setContents:"), NULL);
+                send(this.layer, sel("removeFromSuperlayer"));
+            });
+        } finally {
+            this.releaseBuffers();
+        }
+    }
+
+    private void releaseBuffers() {
         this.buffers.forEach(b -> Mac.run(Sym.CFRelease, b.ref));
         this.buffers.clear();
         this.history.clear();
@@ -93,12 +108,17 @@ final class Presenter {
     }
 
     /// Draws and shows a frame with `damage`. `paint` gets the surface and the region to repaint
-    /// on it, which may be larger than `damage`.
-    void present(Region damage, BiConsumer<Surface, Region> paint) {
+    /// on it, which may be larger than `damage`. Returns false if the frame must be retried.
+    boolean present(Region damage, BiConsumer<Surface, Region> paint) {
         var buffer = this.acquire();
-        var lost = buffer.purgeable(false);
-        var repaint = this.repaint(buffer, damage, lost);
-        Mac.callInt(Sym.IOSurfaceLock, buffer.ref, 0, NULL);
+        if (buffer == null) return false;
+        var contents = buffer.purgeable(false);
+        if (contents == Contents.UNAVAILABLE || Mac.callInt(Sym.IOSurfaceLock, buffer.ref, 0, NULL) != 0) {
+            this.discard(buffer);
+            return false;
+        }
+        var repaint = this.repaint(buffer, damage, contents == Contents.LOST);
+        int unlockStatus;
         try {
             var base = Mac.call(Sym.IOSurfaceGetBaseAddress, buffer.ref).reinterpret((long) buffer.stride * this.height * 4);
             var surface = new Surface(base, this.width, this.height, buffer.stride, this.scale);
@@ -108,8 +128,10 @@ final class Presenter {
                 surface.release();
             }
         } finally {
-            Mac.callInt(Sym.IOSurfaceUnlock, buffer.ref, 0, NULL);
+            unlockStatus = Mac.callInt(Sym.IOSurfaceUnlock, buffer.ref, 0, NULL);
+            if (unlockStatus != 0) this.discard(buffer);
         }
+        if (unlockStatus != 0) return false;
         // Setting the same contents object again does not refresh the layer, so clear it first.
         transaction(() -> {
             send(this.layer, sel("setContents:"), NULL);
@@ -119,6 +141,7 @@ final class Presenter {
         this.shown = buffer;
         this.history.addFirst(damage);
         while (this.history.size() > MAX_SURFACES) this.history.removeLast();
+        return true;
     }
 
     /// Makes surfaces that are not shown purgeable. Returns true if the compositor still holds
@@ -142,33 +165,28 @@ final class Presenter {
         }
         var region = new Region();
         region.addAll(damage);
-        this.history.stream().limit(age).forEach(region::addAll);
+        for (var entry : this.history) {
+            if (age-- == 0) break;
+            region.addAll(entry);
+        }
         return region;
     }
 
-    /// A surface the compositor does not hold: a free one, a new one, or after a short wait the
-    /// least recently drawn.
+    /// Finds a writable surface without blocking the AppKit thread.
     private Buffer acquire() {
-        var deadline = System.nanoTime() + WAIT_NANOS;
-        while (true) {
-            Buffer free = null;
-            for (var b : this.buffers) {
-                if (b != this.shown && !b.inUse() && (free == null || b.drawn > free.drawn)) free = b;
-            }
-            if (free != null) return free;
-            if (this.buffers.size() < MAX_SURFACES) {
-                var created = new Buffer(this.create());
-                this.buffers.add(created);
-                return created;
-            }
-            if (System.nanoTime() > deadline) {
-                return this.buffers.stream()
-                        .filter(b -> b != this.shown)
-                        .min((p, q) -> Long.compare(p.drawn, q.drawn))
-                        .orElseThrow();
-            }
-            Thread.onSpinWait();
+        Buffer free = null;
+        for (var b : this.buffers) {
+            if (b != this.shown && !b.inUse() && (free == null || b.drawn > free.drawn)) free = b;
         }
+        if (free != null || this.buffers.size() >= MAX_SURFACES) return free;
+        var created = new Buffer(this.create());
+        this.buffers.add(created);
+        return created;
+    }
+
+    private void discard(Buffer buffer) {
+        this.buffers.remove(buffer);
+        Mac.run(Sym.CFRelease, buffer.ref);
     }
 
     private MemorySegment create() {
@@ -197,8 +215,11 @@ final class Presenter {
     private static void transaction(Runnable body) {
         var transaction = cls("CATransaction");
         send(transaction, sel("begin"));
-        send(transaction, sel("setDisableActions:"), true);
-        body.run();
-        send(transaction, sel("commit"));
+        try {
+            send(transaction, sel("setDisableActions:"), true);
+            body.run();
+        } finally {
+            send(transaction, sel("commit"));
+        }
     }
 }

@@ -135,6 +135,14 @@
         ]
       },
       {
+        "returnType": "jlong",
+        "parameterTypes": [
+          "void*",
+          "void*",
+          "jlong"
+        ]
+      },
+      {
         "returnType": "jshort",
         "parameterTypes": [
           "void*",
@@ -259,6 +267,30 @@
       },
       {
         "returnType": "jdouble",
+        "parameterTypes": [
+          "void*",
+          "void*",
+          "void*",
+          "void*"
+        ]
+      },
+      {
+        "returnType": "jdouble",
+        "parameterTypes": [
+          "void*",
+          "jlong",
+          "void*"
+        ]
+      },
+      {
+        "returnType": "jlong",
+        "parameterTypes": [
+          "void*",
+          "struct(jdouble,jdouble)"
+        ]
+      },
+      {
+        "returnType": "jbyte",
         "parameterTypes": [
           "void*",
           "void*",

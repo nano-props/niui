@@ -65,6 +65,9 @@ final class Sym {
     static final MemorySegment CTFontCreateUIFontForLanguage = fn("CTFontCreateUIFontForLanguage");
     static final MemorySegment CTLineCreateWithAttributedString = fn("CTLineCreateWithAttributedString");
     static final MemorySegment CTLineGetTypographicBounds = fn("CTLineGetTypographicBounds");
+    static final MemorySegment CTLineGetImageBounds = fn("CTLineGetImageBounds");
+    static final MemorySegment CTLineGetOffsetForStringIndex = fn("CTLineGetOffsetForStringIndex");
+    static final MemorySegment CTLineGetStringIndexForPosition = fn("CTLineGetStringIndexForPosition");
     static final MemorySegment CTLineDraw = fn("CTLineDraw");
     static final MemorySegment kCTFontAttributeName = global("kCTFontAttributeName");
     static final MemorySegment kCTForegroundColorFromContextAttributeName =
