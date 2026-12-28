@@ -154,4 +154,4 @@ Keep the key stable and update the target. Use `ui.animate` for a timed
 transition or `ui.spring` to preserve velocity as the target changes.
 niui schedules frames and respects Reduce Motion on macOS.
 
-See the [component gallery](../gallery/src/main/java/niui/gallery/ComponentGallery.java) for more examples.
+See the [component gallery](../niui-gallery/src/main/java/niui/gallery/ComponentGallery.java) for more examples.

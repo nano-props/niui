@@ -24,6 +24,6 @@ macOS 宿主管理窗口，将 AppKit 事件转换为 niui 输入。它通过 Co
 
 ## 当前范围与验证
 
-文本框支持单行编辑和双向文字。[组件面板](../../gallery/src/main/java/niui/gallery/ComponentGallery.java)展示公开的 UI API 和键盘操作。实时调整窗口尺寸、原生输入法和 VoiceOver 是后续改进方向。未来也会考虑扩展到其他平台。
+文本框支持单行编辑和双向文字。[组件面板](../../niui-gallery/src/main/java/niui/gallery/ComponentGallery.java)展示公开的 UI API 和键盘操作。实时调整窗口尺寸、原生输入法和 VoiceOver 是后续改进方向。未来也会考虑扩展到其他平台。
 
 布局和组件行为可以脱离窗口测试。macOS 集成测试覆盖原生输入和文字绘制，并逐像素比较局部重绘与全量重绘的结果。性能基线见[性能实测](measurements.md)。

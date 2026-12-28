@@ -48,7 +48,7 @@ or scheduled updates.
 ## Scope and validation
 
 Text editing is single-line and supports bidirectional text. The
-[component gallery](../gallery/src/main/java/niui/gallery/ComponentGallery.java) exercises
+[component gallery](../niui-gallery/src/main/java/niui/gallery/ComponentGallery.java) exercises
 the public UI API and keyboard navigation. Live resize, native input methods,
 and VoiceOver are areas for future work. We’ll consider supporting other
 platforms.

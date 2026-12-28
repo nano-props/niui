@@ -128,4 +128,4 @@ private void showReset(Ui ui) {
 
 用 `ui.animatedProgress("upload", fraction)` 显示从 0 到 1 的上传进度。保持键不变，只更新目标值。自定义过渡可用 `ui.animate`，需要在目标变化时保留速度可用 `ui.spring`。niui 会安排后续帧，并遵循 macOS 的「减少动态效果」设置。
 
-更多用法见[组件面板源码](../../gallery/src/main/java/niui/gallery/ComponentGallery.java)。
+更多用法见[组件面板源码](../../niui-gallery/src/main/java/niui/gallery/ComponentGallery.java)。
