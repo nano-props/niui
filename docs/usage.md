@@ -2,56 +2,11 @@
 
 [简体中文](zh-CN/usage.md)
 
-niui runs on macOS on Apple silicon. With an ARM64 JDK 25 or later, run the
-component gallery from the repository root:
+## Create a settings window
 
-```sh
-./gradlew :gallery:run
-```
-
-The gallery is a separate example app. Try the controls, switch themes, and
-highlight repainted regions, then see how they work in the
-[gallery source](../gallery/src/main/java/niui/gallery/ComponentGallery.java).
-
-## Add niui to a Gradle project
-
-Publish the library to your local Maven repository from the niui repository root:
-
-```sh
-./gradlew :niui:publishToMavenLocal
-```
-
-Configure the dependency and JVM options in your app’s `build.gradle.kts`:
-
-```kotlin
-plugins {
-    application
-}
-
-repositories {
-    mavenLocal()
-}
-
-dependencies {
-    implementation("io.github.nano-props:niui:0.0.1")
-}
-
-application {
-    mainClass = "SettingsApp"
-    applicationDefaultJvmArgs = listOf(
-        "-XstartOnFirstThread",
-        "--enable-native-access=ALL-UNNAMED"
-    )
-}
-```
-
-Call `Niui.run` on the macOS main thread. It returns when the window closes.
-If you launch the main class directly from an IDE, add both flags to its JVM options.
-
-## Build a settings window
-
-Save this as `src/main/java/SettingsApp.java` in your app and run
-`./gradlew run` from the app’s project root.
+In `App.ui`, describe the interface from the current app state. This settings
+window lets you edit a workspace name, toggle notifications, and submit by
+pressing Return or clicking Apply.
 
 ```java
 import niui.*;
@@ -199,17 +154,4 @@ Keep the key stable and update the target. Use `ui.animate` for a timed
 transition or `ui.spring` to preserve velocity as the target changes.
 niui schedules frames and respects Reduce Motion on macOS.
 
-## Build the native gallery
-
-Install GraalVM and set `GRAALVM_HOME` to its installation directory or put
-`native-image` on your `PATH`. From the niui repository root, run:
-
-```sh
-./gradlew :gallery:nativeCompile
-./gradlew :gallery:nativeRun
-```
-
-The first command produces `gallery/build/native/niui-gallery`. You can run
-the second command on its own to build as needed and launch the gallery.
-For Native Image settings for your own app, see the `nativeCompile` task in
-the [gallery build script](../gallery/build.gradle.kts).
+See the [component gallery](../gallery/src/main/java/niui/gallery/ComponentGallery.java) for more examples.

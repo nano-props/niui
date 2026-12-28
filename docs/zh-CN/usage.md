@@ -2,51 +2,9 @@
 
 [English](../usage.md)
 
-niui 目前支持搭载 Apple 芯片的 Mac。使用 ARM64 版 JDK 25 或更高版本，在仓库根目录运行组件面板：
-
-```sh
-./gradlew :gallery:run
-```
-
-面板是独立的示例应用。你可以在里面试用控件、切换主题、查看重绘区域，再对照[面板源码](../../gallery/src/main/java/niui/gallery/ComponentGallery.java)了解实现。
-
-## 在自己的 Gradle 项目中接入
-
-先在 niui 仓库根目录将库发布到本机 Maven 仓库：
-
-```sh
-./gradlew :niui:publishToMavenLocal
-```
-
-在应用项目的 `build.gradle.kts` 中配置依赖和启动参数：
-
-```kotlin
-plugins {
-    application
-}
-
-repositories {
-    mavenLocal()
-}
-
-dependencies {
-    implementation("io.github.nano-props:niui:0.0.1")
-}
-
-application {
-    mainClass = "SettingsApp"
-    applicationDefaultJvmArgs = listOf(
-        "-XstartOnFirstThread",
-        "--enable-native-access=ALL-UNNAMED"
-    )
-}
-```
-
-`Niui.run` 必须在 macOS 主线程上调用，窗口关闭后才返回。如果直接从 IDE 启动主类，也要把这两个参数填入 JVM 选项。
-
 ## 编写设置窗口
 
-将以下代码保存为应用项目中的 `src/main/java/SettingsApp.java`，然后在该项目根目录运行 `./gradlew run`。
+在 `App.ui` 中根据当前状态描述界面。下面的设置窗口用文本框编辑工作区名称，用复选框控制通知，并支持按回车或点击按钮提交。
 
 ```java
 import niui.*;
@@ -170,13 +128,4 @@ private void showReset(Ui ui) {
 
 用 `ui.animatedProgress("upload", fraction)` 显示从 0 到 1 的上传进度。保持键不变，只更新目标值。自定义过渡可用 `ui.animate`，需要在目标变化时保留速度可用 `ui.spring`。niui 会安排后续帧，并遵循 macOS 的「减少动态效果」设置。
 
-## 构建原生组件面板
-
-安装 GraalVM 后，将 `GRAALVM_HOME` 指向安装目录，或确保 `PATH` 中有 `native-image`。在 niui 仓库根目录运行：
-
-```sh
-./gradlew :gallery:nativeCompile
-./gradlew :gallery:nativeRun
-```
-
-第一条命令生成 `gallery/build/native/niui-gallery`。第二条会按需构建并运行面板，可以单独执行。为自己的应用配置 Native Image 时，可参考[面板构建脚本](../../gallery/build.gradle.kts)中的 `nativeCompile` 任务。
+更多用法见[组件面板源码](../../gallery/src/main/java/niui/gallery/ComponentGallery.java)。
