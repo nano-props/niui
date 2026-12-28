@@ -8,7 +8,7 @@
 
 每个应用都用自己的控件，在 560 × 340 逻辑像素的窗口中显示一个计数器和两个按钮。JVM 分发包包含裁剪后的 OpenJDK 运行时。niui 原生版通过 GraalVM Native Image 构建，CPUI 使用 Rust 优化构建。
 
-| 指标 | Swing JVM | niui JVM | niui Native Image | CPUI release |
+| 指标 | Swing (JVM) | niui (JVM) | niui (Native Image) | CPUI (Rust) |
 |---|---:|---:|---:|---:|
 | 分发体积（MiB） | 44.63 | 29.72 | 12.38 | 2.91 |
 | ZIP 体积（MiB） | 28.73 | 16.34 | 4.94 | 1.48 |

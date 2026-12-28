@@ -11,7 +11,7 @@ using its own controls. JVM distributions included trimmed OpenJDK runtimes.
 niui used GraalVM Native Image for its native build. CPUI used an optimized
 Rust release build.
 
-| Measurement | Swing JVM | niui JVM | niui Native Image | CPUI release |
+| Measurement | Swing (JVM) | niui (JVM) | niui (Native Image) | CPUI (Rust) |
 |---|---:|---:|---:|---:|
 | Distribution, MiB | 44.63 | 29.72 | 12.38 | 2.91 |
 | ZIP, MiB | 28.73 | 16.34 | 4.94 | 1.48 |
