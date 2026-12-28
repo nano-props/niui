@@ -29,14 +29,13 @@ final class Popups {
 
     boolean open(Object key) { return key.equals(this.active); }
 
-    void open(Object key, Interaction input, Animations motion) {
+    void open(Object key, Interaction input) {
         this.active = key;
         this.closing = null;
         this.lastPaint = List.of();
         this.owner = input.layer();
         this.initialFocus = true;
         this.scroll.offset(0);
-        motion.animate(new Fade(key), 0, Motion.QUICK);
     }
 
     int take(Object key, ChoiceList options, Interaction input) {
@@ -53,6 +52,12 @@ final class Popups {
     }
 
     ScrollState scroll() { return this.scroll; }
+
+    boolean takeInitialFocus(Interaction input) {
+        if (!this.initialFocus || input.blocked()) return false;
+        this.initialFocus = false;
+        return true;
+    }
 
     void declare(Object key, Rect anchor, float width, float height, float minContentHeight, Consumer<Rect> content) {
         if (key.equals(this.active) && anchor.w() > 0 && anchor.h() > 0) {
@@ -85,7 +90,7 @@ final class Popups {
             }
         }
         if (this.closing != null) {
-            var opacity = motion.animate(new Fade(this.closing), 0, Motion.QUICK);
+            var opacity = motion.fade(new Fade(this.closing), false, Motion.FEEDBACK);
             if (opacity > 0 && !this.lastPaint.isEmpty()) painter.paint(this.lastPaint, opacity);
             else {
                 this.closing = null;
@@ -102,14 +107,10 @@ final class Popups {
     }
 
     private void paint(Rect bounds, Layout layout, Painter painter, Interaction input, Animations motion) {
-        var opacity = motion.animate(new Fade(this.active), 1, Motion.QUICK);
+        var opacity = motion.fade(new Fade(this.active), true, Motion.FEEDBACK);
         var commands = painter.capture(() -> {
             var theme = painter.theme();
             painter.outline(bounds, 8, theme.surface(), theme.border(), 1);
-            if (this.initialFocus && !input.blocked()) {
-                input.focusNext();
-                this.initialFocus = false;
-            }
             var inner = bounds.inset(INSET);
             painter.clip(inner, () -> input.clip(inner, () -> layout.overlay(inner, 4,
                     () -> this.panel.content().accept(inner))));

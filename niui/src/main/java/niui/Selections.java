@@ -7,6 +7,7 @@ import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.function.IntConsumer;
+import niui.icons.Icons;
 
 /// Compositions that return an application-owned choice.
 final class Selections {
@@ -15,47 +16,34 @@ final class Selections {
 
     private Selections() {}
 
-    static int options(Ui ui, Controls controls, int selected, List<String> labels) {
-        if (labels.isEmpty()) return -1;
-        var current = Math.clamp(selected, 0, labels.size() - 1);
-        var next = new int[] {current};
-        var width = Math.max(0, (ui.availableWidth() - 4 * (labels.size() - 1)) / labels.size());
-        if (width < 1) return current;
-        ui.row(4, () -> {
-            for (var i = 0; i < labels.size(); i++) {
-                if (controls.option(labels.get(i), current == i, width, 0.5f)) next[0] = i;
-            }
-        });
-        return next[0];
-    }
-
     static int pagination(Ui ui, Controls controls, int selected, int pages) {
         if (pages <= 1) return 0;
         var current = Math.clamp(selected, 0, pages - 1);
         var next = new int[] {current};
         var available = ui.availableWidth();
+        var height = ui.theme().metrics().controlHeight();
         var numbered = available >= 440;
         var numberWidth = Math.clamp(available - 100, 0, 150);
         ui.row(5, () -> {
             ui.key("previous", () -> {
-                if (ui.button("‹", ButtonVariant.OUTLINE, current > 0)) next[0] = current - 1;
+                if (ui.button("", ButtonVariant.OUTLINE, Icons.CHEVRON_LEFT, current > 0)) next[0] = current - 1;
             });
             if (!numbered) {
-                controls.headerCell((current + 1) + " / " + pages, numberWidth);
+                controls.headerCell((current + 1) + " / " + pages, numberWidth, height);
             } else if (pages <= 7) {
                 for (var i = 0; i < pages; i++) page(ui, controls, current, i, next);
             } else {
                 var middle = Math.clamp(current, 3, pages - 4);
                 page(ui, controls, current, 0, next);
                 if (middle == 3) page(ui, controls, current, 1, next);
-                else controls.headerCell("…", 42);
+                else controls.headerCell("…", 42, height);
                 for (var i = middle - 1; i <= middle + 1; i++) page(ui, controls, current, i, next);
                 if (middle == pages - 4) page(ui, controls, current, pages - 2, next);
-                else controls.headerCell("…", 42);
+                else controls.headerCell("…", 42, height);
                 page(ui, controls, current, pages - 1, next);
             }
             ui.key("next", () -> {
-                if (ui.button("›", ButtonVariant.OUTLINE, current < pages - 1)) next[0] = current + 1;
+                if (ui.button("", ButtonVariant.OUTLINE, Icons.CHEVRON_RIGHT, current < pages - 1)) next[0] = current + 1;
             });
         });
         return next[0];
@@ -67,36 +55,41 @@ final class Selections {
         });
     }
 
-    static int breadcrumb(Ui ui, List<String> path) {
+    static int breadcrumb(Ui ui, Controls controls, List<String> path) {
         var selected = new int[] {-1};
         ui.row(4, () -> {
             for (var i = 0; i < path.size(); i++) {
-                if (i != 0) ui.kbd("›");
-                if (i == path.size() - 1) ui.caption(path.get(i));
+                if (i != 0) controls.breadcrumbSeparator();
+                if (i == path.size() - 1) controls.breadcrumbEnd(path.get(i));
                 else if (ui.button(path.get(i), ButtonVariant.LINK)) selected[0] = i;
             }
         });
         return selected[0];
     }
 
-    static int numberInput(Ui ui, int value, int minimum, int maximum, int step) {
+    static int numberInput(Ui ui, Indicators indicators, int value, int minimum, int maximum, int step) {
         if (step <= 0) throw new IllegalArgumentException("Step must be positive");
         var current = Math.clamp(value, minimum, maximum);
         var next = new int[] {current};
         ui.row(8, () -> {
-            if (ui.button("−", ButtonVariant.OUTLINE, current > minimum)) {
+            if (ui.button("", ButtonVariant.OUTLINE, Icons.MINUS, current > minimum)) {
                 next[0] = (int) Math.max(minimum, (long) current - step);
             }
-            ui.kbd(Integer.toString(current));
-            if (ui.button("+", ButtonVariant.OUTLINE, current < maximum)) {
+            indicators.key(Integer.toString(current), ui.theme().metrics().controlHeight());
+            if (ui.button("", ButtonVariant.OUTLINE, Icons.PLUS, current < maximum)) {
                 next[0] = (int) Math.min(maximum, (long) current + step);
             }
         });
         return next[0];
     }
 
+    static boolean disclosureRow(Ui ui, String label, boolean expanded) {
+        return ui.navItem(label, expanded ? Icons.CHEVRON_DOWN : Icons.CHEVRON_RIGHT,
+                ui.theme().muted(), "", expanded);
+    }
+
     static boolean disclosure(Ui ui, String title, boolean open, Runnable contents) {
-        var next = ui.navItem((open ? "▾  " : "▸  ") + title, open) != open;
+        var next = disclosureRow(ui, title, open) != open;
         ui.group(() -> {
             if (next) ui.column(ui.availableWidth(), 8, contents);
         });
@@ -109,7 +102,7 @@ final class Selections {
         for (var i = 0; i < titles.size(); i++) {
             var index = i;
             var wasOpen = current == i;
-            var open = ui.navItem((wasOpen ? "▾  " : "▸  ") + titles.get(i), wasOpen) != wasOpen;
+            var open = disclosureRow(ui, titles.get(i), wasOpen) != wasOpen;
             if (open != wasOpen) next = open ? i : -1;
             if (open && (next == i || next == current)) {
                 ui.key(index, () -> ui.column(ui.availableWidth(), 8, () -> content.accept(index)));
@@ -118,18 +111,18 @@ final class Selections {
         return next;
     }
 
-    static boolean datePicker(Ui ui, DatePickerState state) {
+    static boolean datePicker(Ui ui, Indicators indicators, DatePickerState state) {
         var before = state.date();
         ui.key(state, () -> {
             var label = before == null ? "Choose a date" : before.toString();
-            if (ui.navItem((state.open ? "▾  " : "▸  ") + label, false)) state.open = !state.open;
+            if (ui.navItem(label, Icons.CALENDAR, ui.theme().muted(), "", state.open)) state.open = !state.open;
             if (!state.open) return;
             ui.row(6, () -> {
                 var canGoBack = state.month.getYear() > Year.MIN_VALUE || state.month.getMonthValue() > 1;
-                if (ui.button("‹", ButtonVariant.OUTLINE, canGoBack)) state.month = state.month.minusMonths(1);
-                ui.badge(state.month.toString(), Tone.INFO);
+                if (ui.button("", ButtonVariant.OUTLINE, Icons.CHEVRON_LEFT, canGoBack)) state.month = state.month.minusMonths(1);
+                indicators.badge(state.month.toString(), Tone.INFO, ui.theme().metrics().controlHeight());
                 var canGoForward = state.month.getYear() < Year.MAX_VALUE || state.month.getMonthValue() < 12;
-                if (ui.button("›", ButtonVariant.OUTLINE, canGoForward)) state.month = state.month.plusMonths(1);
+                if (ui.button("", ButtonVariant.OUTLINE, Icons.CHEVRON_RIGHT, canGoForward)) state.month = state.month.plusMonths(1);
             });
             var date = ui.calendar(state.month, before);
             if (!java.util.Objects.equals(date, before)) {
@@ -140,13 +133,13 @@ final class Selections {
         return !java.util.Objects.equals(before, state.date());
     }
 
-    static LocalTime timeInput(Ui ui, LocalTime value, int stepMinutes) {
+    static LocalTime timeInput(Ui ui, Indicators indicators, LocalTime value, int stepMinutes) {
         if (stepMinutes < 1 || stepMinutes >= 1440) throw new IllegalArgumentException("Invalid minute step");
         var next = new LocalTime[] {value};
         ui.row(8, () -> {
-            if (ui.button("−", ButtonVariant.OUTLINE)) next[0] = value.minusMinutes(stepMinutes);
-            ui.kbd(TIME.format(value));
-            if (ui.button("+", ButtonVariant.OUTLINE)) next[0] = value.plusMinutes(stepMinutes);
+            if (ui.button("", ButtonVariant.OUTLINE, Icons.MINUS, true)) next[0] = value.minusMinutes(stepMinutes);
+            indicators.key(TIME.format(value), ui.theme().metrics().controlHeight());
+            if (ui.button("", ButtonVariant.OUTLINE, Icons.PLUS, true)) next[0] = value.plusMinutes(stepMinutes);
         });
         return next[0];
     }
@@ -157,7 +150,7 @@ final class Selections {
         var cell = Math.min(42, Math.max(0, (ui.availableWidth() - 18) / 7));
         if (cell < 1) return selected;
         ui.row(3, () -> {
-            for (var day : DAYS) controls.headerCell(day, cell);
+            for (var day : DAYS) controls.headerCell(day, cell, 21);
         });
         for (var week = 0; week < 6; week++) {
             var start = week * 7 - first;

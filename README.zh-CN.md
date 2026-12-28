@@ -12,6 +12,8 @@ niui 是一个即时模式 Java UI 库。根据应用状态描述界面，由 ni
 implementation("io.github.cbdyzj:niui:VERSION")
 ```
 
+[niui-icons](niui-icons) 模块提供 niui 控件共用的线条图标。
+
 ```java
 import niui.*;
 
@@ -20,7 +22,7 @@ public final class Counter implements App {
 
     @Override
     public void ui(Ui ui) {
-        ui.card(320, () -> {
+        ui.container(320, ui.theme().card(), () -> {
             ui.heading("已点击 " + this.count + " 次");
             ui.row(8, () -> {
                 if (ui.button("点击", ButtonVariant.PRIMARY)) this.count++;
@@ -31,7 +33,7 @@ public final class Counter implements App {
     }
 
     public static void main(String[] args) {
-        Niui.run(new Niui.WindowOptions("计数器", 420, 300, 360, 260), new Counter());
+        Niui.run(new Niui.WindowOptions("计数器", 420, 300, 360, 260, Niui.WindowStyle.TITLED), new Counter());
     }
 }
 ```

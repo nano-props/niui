@@ -15,7 +15,9 @@ import java.util.List;
 import niui.App;
 import niui.Cmd;
 import niui.Input;
+import niui.Niui.Appearance;
 import niui.Niui.WindowOptions;
+import niui.Niui.WindowStyle;
 import niui.Stats;
 import niui.Theme;
 import niui.Ui;
@@ -24,7 +26,11 @@ import niui.Ui;
 /// interface, and present only what changed. Waiting blocks, so an idle window does no work.
 public final class MacWindow {
     private static final long TITLED = 1, CLOSABLE = 2, MINIATURIZABLE = 4, RESIZABLE = 8;
+    private static final long FULL_SIZE_CONTENT = 1L << 15;
+    private static final long HIDE_TITLE = 1, SIDEBAR_MATERIAL = 7;
+    private static final long VIEW_WIDTH_AND_HEIGHT_SIZABLE = 2 | 16;
     private static final int LEFT_DOWN = 1, LEFT_UP = 2, MOVED = 5, LEFT_DRAGGED = 6, KEY_DOWN = 10, KEY_UP = 11;
+    private static final int ENTERED = 8, EXITED = 9;
     private static final int SCROLL_WHEEL = 22;
     private static final long SHIFT = 1L << 17, CONTROL = 1L << 18, OPTION = 1L << 19, COMMAND = 1L << 20;
     /// How soon to look again at surfaces the compositor still held, to make them purgeable.
@@ -46,8 +52,10 @@ public final class MacWindow {
     private long frames;
     private boolean flashing;
     private boolean fullPaint, pendingPresent;
+    private boolean drawing;
     private long nextFrame;
     private Theme theme = Theme.LIGHT;
+    private Appearance nativeAppearance = Appearance.SYSTEM;
 
     /// Runs the macOS event loop on the main thread until the window closes.
     /// Call this from the main thread. When running on the JVM, start it with `-XstartOnFirstThread`.
@@ -62,12 +70,13 @@ public final class MacWindow {
             var nsApp = msg(cls("NSApplication"), sel("sharedApplication"));
             send(nsApp, sel("setActivationPolicy:"), 0L);
             send(nsApp, sel("finishLaunching"));
+            var material = options.style() == WindowStyle.MATERIAL;
             var window = Mac.initWindow(msg(cls("NSWindow"), sel("alloc")), options.width(), options.height(),
-                    TITLED | CLOSABLE | MINIATURIZABLE | RESIZABLE);
+                    TITLED | CLOSABLE | MINIATURIZABLE | RESIZABLE | (material ? FULL_SIZE_CONTENT : 0));
             if (window.equals(NULL)) throw new IllegalStateException("Could not create the AppKit window");
             send(window, sel("setReleasedWhenClosed:"), false);
             try {
-                new MacWindow(options, app, text, nsApp, window).show();
+                new MacWindow(options, app, text, nsApp, window, material).show();
             } finally {
                 try {
                     send(window, sel("close"));
@@ -80,7 +89,8 @@ public final class MacWindow {
         }
     }
 
-    private MacWindow(WindowOptions options, App app, MacText text, MemorySegment nsApp, MemorySegment window) {
+    private MacWindow(WindowOptions options, App app, MacText text,
+            MemorySegment nsApp, MemorySegment window, boolean material) {
         this.app = app;
         this.text = text;
         this.ui = new Ui(text);
@@ -96,23 +106,45 @@ public final class MacWindow {
         }
         send(this.window, sel("setAcceptsMouseMovedEvents:"), true);
         send(this.window, sel("center"));
-        this.view = msg(this.window, sel("contentView"));
+        this.view = material ? materialCanvas(this.window) : msg(this.window, sel("contentView"));
         send(this.view, sel("setWantsLayer:"), true);
+        Mac.trackPointer(this.view);
         this.distantFuture = msg(cls("NSDate"), sel("distantFuture"));
-        this.presenter = new Presenter(this.view);
+        this.presenter = new Presenter(this.view, !material);
+    }
+
+    private static MemorySegment materialCanvas(MemorySegment window) {
+        send(window, sel("setTitleVisibility:"), HIDE_TITLE);
+        send(window, sel("setTitlebarAppearsTransparent:"), true);
+        var material = msg(cls("NSVisualEffectView"), sel("new"));
+        try {
+            send(material, sel("setMaterial:"), SIDEBAR_MATERIAL);
+            send(window, sel("setContentView:"), material);
+            var canvas = msg(cls("NSView"), sel("new"));
+            try {
+                send(canvas, sel("setFrame:"), Mac.msgRect(material, sel("bounds")));
+                send(canvas, sel("setAutoresizingMask:"), VIEW_WIDTH_AND_HEIGHT_SIZABLE);
+                send(material, sel("addSubview:"), canvas);
+                return canvas;
+            } finally {
+                send(canvas, sel("release"));
+            }
+        } finally {
+            send(material, sel("release"));
+        }
     }
 
     private void show() {
-        try (this.presenter) {
+        try (this.presenter; var resize = new WindowResize(this.window, this::resizeFrame)) {
             send(this.window, sel("makeKeyAndOrderFront:"), NULL);
             send(this.nsApp, sel("activateIgnoringOtherApps:"), true);
             movePointer(this.input, Mac.msgPoint(this.window, sel("mouseLocationOutsideOfEventStream")),
                     Mac.msgRect(this.view, sel("bounds")).height());
-            this.loop();
+            this.loop(resize);
         }
     }
 
-    private void loop() {
+    private void loop(WindowResize resize) {
         this.frame();
         while (true) {
             var pool = Mac.call(Sym.objc_autoreleasePoolPush);
@@ -132,9 +164,11 @@ public final class MacWindow {
                         ? msg(cls("NSDate"), sel("dateWithTimeIntervalSinceNow:"), delay)
                         : this.distantFuture;
                 var event = Mac.nextEvent(this.nsApp, until);
+                resize.checkFailure();
                 if (event.equals(NULL)) {
                     if (frameAt == Long.MAX_VALUE || System.nanoTime() - frameAt < 0) continue;
                 } else if (this.handle(event)) return;
+                resize.checkFailure();
                 if (Mac.msgBool(this.window, sel("isVisible"))) {
                     this.frame();
                 } else if (!Mac.msgBool(this.window, sel("isMiniaturized")) && !Mac.msgBool(this.nsApp, sel("isHidden"))) {
@@ -177,7 +211,7 @@ public final class MacWindow {
             case KEY_UP -> {
                 return false;
             }
-            case LEFT_DOWN, LEFT_UP, LEFT_DRAGGED, MOVED, SCROLL_WHEEL ->
+            case LEFT_DOWN, LEFT_UP, LEFT_DRAGGED, MOVED, ENTERED, EXITED, SCROLL_WHEEL ->
                     readPointer(this.input, event, type, Mac.msgRect(this.view, sel("bounds")).height());
             default -> {}
         }
@@ -213,6 +247,9 @@ public final class MacWindow {
         readModifiers(input, event);
         movePointer(input, Mac.msgPoint(event, sel("locationInWindow")), contentHeight);
         switch (type) {
+            case EXITED -> {
+                if (!input.down) movePointer(input, new Mac.Point(-1, contentHeight + 1), contentHeight);
+            }
             case LEFT_DOWN -> {
                 input.down = true;
                 input.pressed = true;
@@ -241,6 +278,28 @@ public final class MacWindow {
     }
 
     private void frame() {
+        if (this.drawing) return;
+        this.drawing = true;
+        try {
+            this.drawFrame();
+        } finally {
+            this.drawing = false;
+        }
+    }
+
+    private void resizeFrame() {
+        if (this.drawing || !Mac.msgBool(this.window, sel("isVisible"))) return;
+        if (Mac.msgBool(this.window, sel("inLiveResize"))) {
+            // Cocoa owns the drag; the content must not treat it as a widget gesture.
+            this.input.consumeEdges();
+            this.input.down = false;
+            movePointer(this.input, Mac.msgPoint(this.window, sel("mouseLocationOutsideOfEventStream")),
+                    Mac.msgRect(this.view, sel("bounds")).height());
+        }
+        this.frame();
+    }
+
+    private void drawFrame() {
         var nowNanos = System.nanoTime();
         if (!this.needsFrame()) {
             this.nextFrame = nowNanos + FRAME_INTERVAL;
@@ -263,7 +322,10 @@ public final class MacWindow {
         }
 
         this.ui.reducedMotion(Mac.msgBool(this.workspace, sel("accessibilityDisplayShouldReduceMotion")));
+        var appearance = msg(this.nsApp, sel("effectiveAppearance"));
+        this.ui.darkAppearance(Mac.string(msg(appearance, sel("name"))).contains("Dark"));
         this.ui.build(this.app, this.input, (float) bounds.width(), (float) bounds.height());
+        this.updateAppearance();
         var now = this.ui.commands();
         // Turning paint flashing off repaints everything, to clear the old tints.
         var nextTheme = this.ui.theme();
@@ -289,6 +351,22 @@ public final class MacWindow {
         this.flashing = nextFlashing;
         this.previous = List.copyOf(now);
         this.ui.stats(new Stats(++this.frames, (System.nanoTime() - start) / 1e6, damage.area()));
+    }
+
+    private void updateAppearance() {
+        var next = this.ui.appearance();
+        if (next == this.nativeAppearance) return;
+        var name = switch (next) {
+            case SYSTEM -> null;
+            case LIGHT -> "NSAppearanceNameAqua";
+            case DARK -> "NSAppearanceNameDarkAqua";
+        };
+        try (var arena = Arena.ofConfined()) {
+            var appearance = name == null ? NULL : msg(cls("NSAppearance"), sel("appearanceNamed:"),
+                    msg(cls("NSString"), sel("stringWithUTF8String:"), arena.allocateFrom(name)));
+            send(this.window, sel("setAppearance:"), appearance);
+        }
+        this.nativeAppearance = next;
     }
 
     private void snapshot(Surface surface) {

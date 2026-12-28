@@ -54,7 +54,8 @@ final class Overlays {
         var width = Math.min(440, Math.max(0, layout.width() - 32));
         var x = (layout.width() - width) / 2;
         var y = Math.min(100, layout.height() / 5);
-        var bounds = painter.card(() -> layout.floatingCard(x, y, width, () -> {
+        var style = painter.theme().card();
+        var bounds = painter.container(style, () -> layout.floatingContainer(x, y, width, style, () -> {
             ui.heading(dialog.title());
             dialog.content().run();
         }));

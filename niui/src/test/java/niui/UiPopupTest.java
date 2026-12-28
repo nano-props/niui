@@ -1,6 +1,7 @@
 package niui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -13,6 +14,75 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 final class UiPopupTest extends UiTestSupport {
+    @Test
+    void selectFadesInAndOut() {
+        var choices = ChoiceList.of("Light", "Dark");
+        var selection = new SelectState(0);
+        App app = ui -> ui.select(selection, "Appearance", choices);
+        this.ui.buildAt(app, this.input, 420, 240, 0);
+        this.tab(app, false);
+        this.input.key = Input.Key.ENTER;
+        this.ui.buildAt(app, this.input, 420, 240, 100_000_000);
+        assertEquals(0, this.popupAlpha());
+        this.ui.buildAt(app, this.input, 420, 240, 160_000_000);
+        assertEquals(191, this.popupAlpha());
+        this.ui.buildAt(app, this.input, 420, 240, 220_000_000);
+        assertEquals(255, this.popupAlpha());
+
+        this.input.key = Input.Key.ESCAPE;
+        this.ui.buildAt(app, this.input, 420, 240, 240_000_000);
+        this.ui.buildAt(app, this.input, 420, 240, 300_000_000);
+        assertEquals(64, this.popupAlpha());
+        this.ui.buildAt(app, this.input, 420, 240, 360_000_000);
+        assertEquals(0, this.popupAlpha());
+        assertFalse(this.ui.needsFrame());
+    }
+
+    private int popupAlpha() {
+        return this.ui.commands().stream()
+                .filter(command -> command instanceof Cmd.Box box && box.y() > 0 && box.w() > 400)
+                .mapToInt(command -> ((Cmd.Box) command).fill() >>> 24)
+                .findFirst().orElse(0);
+    }
+
+    @Test
+    void pointerOpenedSelectKeepsTheCurrentValueAndDoesNotShadeTheFirstOption() {
+        var choices = ChoiceList.of("简体中文", "English", "日本語", "한국어");
+        var selection = new SelectState(3);
+        App app = ui -> ui.select(selection, "Language", choices);
+        this.ui.reducedMotion(true);
+        assertTrue(this.ui.build(app, this.input, 420, 240));
+        assertTrue(this.ui.commands().stream().anyMatch(command -> command instanceof Cmd.Box box && box.w() == 420));
+
+        this.input.mouseX = this.input.mouseY = 12;
+        this.input.down = this.input.pressed = true;
+        assertTrue(this.ui.build(app, this.input, 420, 240));
+        this.input.down = false;
+        this.input.released = true;
+        assertTrue(this.ui.build(app, this.input, 420, 240));
+        assertFalse(this.ui.commands().stream().map(UiPopupTest::unclip)
+                .anyMatch(command -> command instanceof Cmd.Box box && box.fill() == this.ui.theme().selection()));
+        this.input.key = Input.Key.ENTER;
+        assertTrue(this.ui.build(app, this.input, 420, 240));
+        assertEquals(3, selection.index());
+    }
+
+    @Test
+    void keyboardStartsAtTheSelectedRowEvenWhenItIsBelowTheInitialViewport() {
+        var choices = new ChoiceList(java.util.stream.IntStream.range(0, 24).mapToObj(Integer::toString).toList());
+        var selection = new SelectState(19);
+        App app = ui -> ui.select(selection, "Choose", choices);
+        this.frame(app);
+        this.tab(app, false);
+        this.input.key = Input.Key.ENTER;
+        this.frame(app);
+        this.input.key = Input.Key.DOWN;
+        this.frame(app);
+        this.input.key = Input.Key.ENTER;
+        this.frame(app);
+        assertEquals(20, selection.index());
+    }
+
     @Test
     void selectUsesAnchoredMenuAndKeyboard() {
         var selection = new SelectState(-1);

@@ -12,42 +12,59 @@ final class Indicators {
         this.painter = painter;
     }
 
-    void badge(String text, Tone tone) {
+    void badge(String text, Tone tone) { this.badge(text, tone, 24); }
+
+    void badge(String text, Tone tone, float rowHeight) {
         var theme = this.painter.theme();
-        var metrics = this.painter.measure(text, 12, true);
-        var bounds = this.layout.place(metrics.width() + 20, 24);
-        this.painter.fill(bounds, 12, tone.background(theme));
-        this.painter.label(bounds, 0.5f, text, 12, true, tone.foreground(theme));
+        var width = this.layout.availableWidth();
+        var padding = Math.min(theme.metrics().spacing() + 2, width / 4);
+        var label = this.painter.fit(text, width - 2 * padding, 12, true);
+        var slot = this.layout.place(2 * padding + this.painter.measure(label, 12, true).width(), rowHeight);
+        var height = Math.min(24, rowHeight);
+        var bounds = new Rect(slot.x(), slot.y() + (rowHeight - height) / 2, slot.w(), height);
+        this.painter.fill(bounds, height / 2, tone.background(theme));
+        this.painter.label(bounds, 0.5f, label, 12, true, tone.foreground(theme));
     }
 
     void alert(String text, Tone tone) {
         var theme = this.painter.theme();
-        var bounds = this.layout.place(this.layout.availableWidth(), 34);
-        this.painter.outline(bounds, 7, tone.background(theme), theme.border(), 1);
-        var line = this.painter.fit(text, Math.max(0, bounds.w() - 24), 13, true);
-        this.painter.label(new Rect(bounds.x() + 12, bounds.y(), bounds.w() - 24, bounds.h()), 0,
+        var width = this.layout.availableWidth();
+        var padding = Math.min(theme.metrics().spacing() + 4, width / 4);
+        var textWidth = width - 2 * padding;
+        var line = this.painter.fit(text, textWidth, 13, true);
+        var bounds = this.layout.place(width, Math.max(theme.metrics().controlHeight(), 32));
+        this.painter.outline(bounds, theme.metrics().controlRadius(), tone.background(theme), theme.border(), 1);
+        this.painter.label(new Rect(bounds.x() + padding, bounds.y(), textWidth, bounds.h()), 0,
                 line, 13, true, tone.foreground(theme));
     }
 
-    void key(String shortcut) {
+    void key(String shortcut) { this.key(shortcut, 22); }
+
+    void key(String shortcut, float rowHeight) {
         var theme = this.painter.theme();
-        var metrics = this.painter.measure(shortcut, 11, true);
-        var bounds = this.layout.place(metrics.width() + 14, 22);
+        var width = this.layout.availableWidth();
+        var padding = Math.min(7, width / 4);
+        var label = this.painter.fit(shortcut, width - 2 * padding, 11, true);
+        var slot = this.layout.place(this.painter.measure(label, 11, true).width() + 2 * padding, rowHeight);
+        var height = Math.min(22, rowHeight);
+        var bounds = new Rect(slot.x(), slot.y() + (rowHeight - height) / 2, slot.w(), height);
         this.painter.outline(bounds, 4, theme.hover(), theme.border(), 1);
-        this.painter.label(bounds, 0.5f, shortcut, 11, true, theme.text());
+        this.painter.label(bounds, 0.5f, label, 11, true, theme.text());
     }
 
     void ring(double value, boolean spinning) {
         final int dots = 24;
         var theme = this.painter.theme();
-        var bounds = this.layout.place(28, 28);
+        var size = Math.min(24, this.layout.availableWidth());
+        var bounds = this.layout.place(size, 24);
+        var scale = size / 24;
         var phase = (int) (value * dots);
         for (var i = 0; i < dots; i++) {
             var angle = (double) i / dots * 2 * Math.PI - Math.PI / 2;
-            var x = bounds.x() + 12 + (float) Math.cos(angle) * 10;
-            var y = bounds.y() + 12 + (float) Math.sin(angle) * 10;
+            var x = bounds.x() + (10 + (float) Math.cos(angle) * 10) * scale;
+            var y = bounds.y() + 12 + ((float) Math.sin(angle) * 10 - 2) * scale;
             var active = spinning ? Math.floorMod(phase - i, dots) < 7 : i < phase;
-            this.painter.fill(new Rect(x, y, 4, 4), 2, active ? theme.accent() : theme.border());
+            this.painter.fill(new Rect(x, y, 4 * scale, 4 * scale), 2 * scale, active ? theme.accent() : theme.border());
         }
     }
 

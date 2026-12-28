@@ -32,6 +32,7 @@ final class Rasterizer {
                     case Cmd.Text(var x, _, _, _, var s, var size, var bold, var color, var baseline, _) -> {
                         if (color != 0) surface.text(this.text.line(s, size, bold), x, baseline, color, drawClip);
                     }
+                    case Cmd.Glyph icon -> surface.icon(icon, drawClip);
                     case Cmd.Clipped _ -> throw new AssertionError("Unresolved drawing clip");
                 }
             }

@@ -5,9 +5,151 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.List;
+import niui.icons.Icons;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 final class UiLayoutTest extends UiTestSupport {
+    @ParameterizedTest
+    @ValueSource(strings = {"switch", "checkbox", "radio"})
+    void narrowingAControlDoesNotTransferKeyboardActivation(String control) {
+        var activations = new int[1];
+        App app = ui -> {
+            ui.column(ui.width() < 150 ? 12 : 80, 0, () -> {
+                switch (control) {
+                    case "switch" -> ui.toggleSwitch("Sync", false);
+                    case "checkbox" -> ui.checkbox("Sync", false);
+                    case "radio" -> ui.radio("Sync", false);
+                    default -> throw new AssertionError(control);
+                }
+            });
+            if (ui.button("Other action", ButtonVariant.PRIMARY)) activations[0]++;
+        };
+        this.frame(app);
+        this.tab(app, false);
+        assertTrue(this.ui.build(app, this.input, 120, 240));
+        this.input.key = Input.Key.ENTER;
+        assertTrue(this.ui.build(app, this.input, 120, 240));
+        assertEquals(0, activations[0]);
+
+        this.input.key = Input.Key.TAB;
+        assertTrue(this.ui.build(app, this.input, 120, 240));
+        this.input.key = Input.Key.ENTER;
+        assertTrue(this.ui.build(app, this.input, 120, 240));
+        assertEquals(1, activations[0]);
+    }
+
+    @Test
+    void buttonFitsFractionalTextWhenReservedByItsPreferredWidth() {
+        var label = "선택 항목 업데이트";
+        var ui = new Ui(new MonospaceFonts() {
+            @Override
+            public Metrics measure(String text, float size, boolean bold) {
+                return text.equals(label) ? new Metrics(83.3f, 11, 3) : super.measure(text, size, bold);
+            }
+        });
+        App app = u -> u.row(0, () -> {
+            u.space(u.availableWidth() - u.buttonWidth(label, Icons.ARROW_UP));
+            u.button(label, ButtonVariant.PRIMARY, Icons.ARROW_UP, true);
+        });
+        assertTrue(ui.build(app, this.input, 600, 240));
+        assertTrue(ui.commands().stream().anyMatch(command -> command instanceof Cmd.Text text && text.text().equals(label)));
+    }
+
+    @Test
+    void paragraphsWrapPathsAndKeepGraphemesAndExplicitBreaks() {
+        var painter = new Painter(new MonospaceFonts());
+        assertEquals(List.of("a path", "with", "spaces"), painter.wrap("a path with spaces", 42, 13, false));
+        assertEquals(List.of("目录", "á", "🙂", "", "日本語"),
+                painter.wrap("目录á🙂\n\n日本語", 21, 13, false));
+    }
+
+    @Test
+    void labelsWithDifferentFontFallbackMetricsShareABaseline() {
+        var painter = new Painter(new MonospaceFonts() {
+            @Override
+            public Metrics measure(String text, float size, boolean bold) {
+                return text.equals("日本語") ? new Metrics(39, 14, 4) : super.measure(text, size, bold);
+            }
+        });
+        var slot = new Layout.Rect(0, 0, 100, 32);
+        painter.label(slot, 0, "English", 13, false, 0xFFFFFFFF);
+        painter.label(slot, 0, "日本語", 13, false, 0xFFFFFFFF);
+        var first = (Cmd.Text) painter.commands().getFirst();
+        var last = (Cmd.Text) painter.commands().getLast();
+        assertEquals(first.baseline(), last.baseline());
+    }
+
+    @Test
+    void narrowControlsReserveOnlyTheirAvailableWidth() {
+        this.frame(ui -> ui.column(48, 4, () -> {
+            ui.button("A long button", ButtonVariant.SECONDARY, Icons.REFRESH, true);
+            ui.badge("A long badge", Tone.INFO);
+            ui.kbd("Command Shift Return");
+            ui.toggleSwitch("A long switch label", true);
+            ui.labeledSeparator("A long heading");
+        }));
+        assertTrue(this.ui.commands().stream()
+                .filter(cmd -> !(cmd instanceof Cmd.Box box && box.fill() == 0))
+                .allMatch(cmd -> cmd.x() >= 0 && cmd.x() + cmd.w() <= 48));
+    }
+
+    @Test
+    void styledRowUsesThemeMetricsAndSharedIconGeometry() {
+        var t = Theme.LIGHT;
+        var theme = new Theme(t.background(), t.surface(), t.border(), t.text(), t.muted(),
+                t.accent(), t.accentHover(), t.accentPressed(), t.onAccent(), t.focus(),
+                t.hover(), t.pressed(), t.selection(), new Theme.Metrics(40, 44, 5, 20, 16, 8));
+        this.frame(ui -> {
+            ui.theme(theme);
+            ui.container(200, ContainerStyle.row().padding(4).gap(6), () -> {
+                ui.button("Check", ButtonVariant.PRIMARY, Icons.REFRESH, true);
+                ui.column(ui.availableWidth(), 0, () -> ui.textInput(new TextFieldState(""), "", Icons.SEARCH));
+            });
+        });
+        var icons = this.ui.commands().stream().filter(Cmd.Glyph.class::isInstance)
+                .map(Cmd.Glyph.class::cast).toList();
+        assertEquals(List.of(Icons.REFRESH, Icons.SEARCH), icons.stream().map(Cmd.Glyph::icon).toList());
+        assertEquals(20, icons.getFirst().size());
+        assertEquals(icons.getFirst().y(), icons.getLast().y());
+        assertTrue(icons.getLast().x() > icons.getFirst().x());
+        assertTrue(this.ui.commands().stream().anyMatch(cmd ->
+                cmd instanceof Cmd.Box box && box.h() == 40 && box.radius() == 20));
+    }
+
+    @Test
+    void panelsReserveTheirSizeAndClipOverflowingControls() {
+        var clicks = new int[1];
+        App app = ui -> {
+            ui.row(0, () -> {
+                ui.container(100, 40, ContainerStyle.column().rounded(12).padding(8).gap(4).background(0xFFFFFFFF), () -> {
+                    ui.space(40);
+                    if (ui.button("Outside", ButtonVariant.SECONDARY)) clicks[0]++;
+                });
+                ui.text("Beside");
+            });
+            ui.text("Below");
+        };
+        this.frame(app);
+
+        assertTrue(this.ui.commands().getFirst() instanceof Cmd.Box box && box.h() == 40 && box.radius() == 12);
+        assertTrue(this.ui.commands().stream().anyMatch(cmd ->
+                cmd instanceof Cmd.Clipped clip && clip.w() == 100 && clip.h() == 40));
+        assertTrue(this.ui.commands().stream().anyMatch(cmd ->
+                cmd instanceof Cmd.Text text && text.text().equals("Beside") && text.x() == 100));
+        assertTrue(this.ui.commands().getLast() instanceof Cmd.Text text && text.y() == 40);
+
+        this.input.mouseX = 20;
+        this.input.mouseY = 60;
+        this.input.down = this.input.pressed = true;
+        this.frame(app);
+        this.input.down = false;
+        this.input.released = true;
+        this.frame(app);
+        assertEquals(0, clicks[0]);
+    }
+
     @Test
     void scrollClipsContentAndConsumesWheel() {
         var state = new ScrollState();
@@ -78,10 +220,10 @@ final class UiLayoutTest extends UiTestSupport {
     }
 
     @Test
-    void topLevelCardsStackAndAdvanceTheLayout() {
+    void contentSizedContainersStackAndAdvanceTheLayout() {
         this.frame(ui -> {
-            ui.card(140, () -> ui.heading("First"));
-            ui.card(120, () -> ui.heading("Second"));
+            ui.container(140, ui.theme().card(), () -> ui.heading("First"));
+            ui.container(120, ui.theme().card(), () -> ui.heading("Second"));
             ui.text("After");
         });
         var cards = this.ui.commands().stream()
@@ -91,8 +233,8 @@ final class UiLayoutTest extends UiTestSupport {
         assertEquals(2, cards.size());
         var first = cards.getFirst();
         var second = cards.getLast();
-        assertEquals(100, first.x() + first.w() / 2);
-        assertEquals(100, second.x() + second.w() / 2);
+        assertEquals(140, first.w());
+        assertEquals(120, second.w());
         assertTrue(second.y() >= first.y() + first.h());
         assertTrue(this.ui.commands().getLast().y() >= second.y() + second.h());
     }

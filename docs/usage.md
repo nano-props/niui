@@ -26,13 +26,13 @@ public final class SettingsApp implements App {
     private boolean notifications = true;
 
     public static void main(String[] args) {
-        var window = new Niui.WindowOptions("Settings", 480, 320, 400, 280);
+        var window = new Niui.WindowOptions("Settings", 480, 320, 400, 280, Niui.WindowStyle.TITLED);
         Niui.run(window, new SettingsApp());
     }
 
     @Override
     public void ui(Ui ui) {
-        ui.card(380, () -> {
+        ui.container(380, ui.theme().card(), () -> {
             ui.heading("Workspace settings");
             var edit = ui.textInput(this.name, "Workspace name");
             this.notifications = ui.checkbox("Notifications", this.notifications);
@@ -51,6 +51,17 @@ The four numbers in `WindowOptions` set the initial width and height, then the
 minimum width and height of the content area in logical pixels. Clear the name
 to disable Apply. Enter a name and press Return or click Apply to see a toast.
 This example keeps settings in memory.
+
+Use `Niui.WindowStyle.MATERIAL` for full-size content and a native macOS
+material behind the canvas. Reserve space at the leading edge for the traffic
+lights. Choose a theme using `ui.darkAppearance()` and set its background
+alpha below 255 to reveal the material. Use `ui.container` to place independent
+content surfaces within the window.
+
+Use `ContainerStyle.row()` or `ContainerStyle.column()` to share padding, gaps
+and surface styles. A container can follow its content or take a fixed height.
+`Theme.Metrics` sets the shared control dimensions. Use `niui.icons.Icons` for
+standalone icons and for the leading icon in a button, field or navigation item.
 
 ## Keep state between builds
 
@@ -96,6 +107,9 @@ ui.row(12, () -> {
 });
 ```
 
+Use `paragraph(text, size, color)` for text that should wrap to the current
+column width, such as help text or logs.
+
 Wrap repeated controls in a `Widget<R>` and read the result with `ui.add`.
 This widget reports whether the user activated Apply:
 
@@ -111,6 +125,15 @@ Wrap groups that move in `ui.key(item.id(), () -> …)`. Keep keys unique among
 siblings so focus and animation follow the corresponding data.
 
 ## Scroll through long lists
+
+By default, an overflowing viewport shows a translucent thumb over its
+content on hover or scroll. Near the edge the thumb widens. It fades after
+the pointer leaves. Use `ScrollOptions` with either `scroll` or `virtualList`
+to choose edge-and-scroll, always-on-overflow, or hidden visibility, and to
+reserve a gutter for controls that reach the edge.
+
+See the [CPUI component review](cpui-components.md) for the behaviors that
+match CPUI and the differences still present in niui.
 
 Use `ui.scroll(state, height, content)` to limit the visible height of a form.
 For large collections with a fixed row height, `virtualList` builds only the

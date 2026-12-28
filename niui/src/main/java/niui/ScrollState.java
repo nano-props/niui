@@ -7,6 +7,9 @@ public final class ScrollState {
 
     float offset;
     float grabOffset;
+    Layout.Rect thumb;
+    long hideAt = Long.MIN_VALUE;
+    boolean wanted;
 
     /// {@return the vertical distance scrolled from the top in logical pixels}
     public float offset() { return this.offset; }

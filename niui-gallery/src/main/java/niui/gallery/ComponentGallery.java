@@ -3,21 +3,26 @@ package niui.gallery;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.YearMonth;
+import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.List;
+import java.util.Locale;
 import niui.App;
 import niui.ButtonVariant;
 import niui.ChoiceList;
+import niui.ContainerStyle;
 import niui.DatePickerState;
 import niui.DialogState;
 import niui.Niui;
 import niui.ScrollState;
+import niui.ScrollOptions;
 import niui.SelectState;
 import niui.Spring;
 import niui.TextFieldState;
 import niui.Theme;
 import niui.Tone;
 import niui.Ui;
+import niui.icons.Icons;
 
 /// An interactive catalog of the widgets that ship with niui.
 public final class ComponentGallery implements App {
@@ -28,6 +33,7 @@ public final class ComponentGallery implements App {
         FEEDBACK("Feedback", "Status messages and motion."),
         NAVIGATION("Navigation", "Breadcrumbs and page controls."),
         DATA("Data", "Selectable rows, a tree and a calendar."),
+        ICONS("Icons", "Browse the line icon catalog by name, category or keyword."),
         PANELS("Panels", "Disclosure, accordion and modal interaction."),
         APPEARANCE("Appearance", "Theme colors and repaint diagnostics.");
 
@@ -40,6 +46,7 @@ public final class ComponentGallery implements App {
     }
 
     private static final Page[] PAGES = Page.values();
+    private static final Icons[] ICONS = Icons.values();
     private static final String[] DENSITIES = {"Compact", "Comfortable", "Spacious"};
 
     private static final List<List<String>> FILES = List.of(
@@ -61,6 +68,8 @@ public final class ComponentGallery implements App {
     private final SelectState workspace = new SelectState(-1);
     private final DatePickerState due = new DatePickerState(null);
     private final ScrollState records = new ScrollState();
+    private final ScrollState iconRows = new ScrollState();
+    private final TextFieldState iconSearch = new TextFieldState("");
     private int record = -1;
     private LocalTime time = LocalTime.of(9, 30);
     private final TextFieldState workspaceName = new TextFieldState("Design workspace");
@@ -80,11 +89,12 @@ public final class ComponentGallery implements App {
 
     @Override
     public void ui(Ui ui) {
+        ui.appearance(this.dark ? Niui.Appearance.DARK : Niui.Appearance.LIGHT);
         ui.theme(this.dark ? Theme.DARK : Theme.LIGHT);
         ui.highlightRepaints(this.flashing);
         this.showGallery(ui);
         ui.dialog(this.dialog, "Publish changes?", () -> {
-            ui.text("The current version will become available to your team.");
+            ui.paragraph("The current version will become available to your team.", 13, ui.theme().muted());
             ui.row(8, () -> {
                 if (ui.button("Cancel", ButtonVariant.SECONDARY)) this.dialog.close();
                 if (ui.button("Publish", ButtonVariant.PRIMARY)) this.dialog.close();
@@ -111,7 +121,12 @@ public final class ComponentGallery implements App {
                 ui.text(this.page.description);
                 ui.space(2);
                 var selected = this.page;
-                ui.key(selected, () -> ui.scroll(this.scroll.get(selected), Math.max(0, ui.height() - 185), () -> {
+                if (selected == Page.ICONS) {
+                    this.icons(ui);
+                    return;
+                }
+                ui.key(selected, () -> ui.scroll(this.scroll.get(selected), Math.max(0, ui.height() - 185),
+                        new ScrollOptions(ScrollOptions.Scrollbar.HOVER, true), () -> {
                     var width = ui.availableWidth();
                     switch (selected) {
                         case ACTIONS -> this.actions(ui, width);
@@ -120,6 +135,7 @@ public final class ComponentGallery implements App {
                         case FEEDBACK -> this.feedback(ui, width);
                         case NAVIGATION -> this.navigation(ui, width);
                         case DATA -> this.data(ui, width);
+                        case ICONS -> throw new AssertionError(selected);
                         case PANELS -> this.panels(ui, width);
                         case APPEARANCE -> this.appearance(ui, width);
                     }
@@ -132,16 +148,21 @@ public final class ComponentGallery implements App {
     }
 
     private void actions(Ui ui, float width) {
-        ui.card(width, () -> {
+        ui.container(width, ui.theme().card(), () -> {
             ui.caption("Button");
             ui.row(10, () -> {
-                if (ui.button("Add one", ButtonVariant.PRIMARY)) this.count++;
+                if (ui.button("Add one", ButtonVariant.PRIMARY, Icons.ARROW_UP, true)) this.count++;
                 if (ui.button("Reset", ButtonVariant.SECONDARY, this.count != 0)) this.count = 0;
                 ui.button("Disabled", ButtonVariant.SECONDARY, false);
             });
             ui.separator();
             ui.caption("Badge");
             ui.badge(this.count + (this.count == 1 ? " click" : " clicks"), Tone.INFO);
+            ui.row(8, () -> {
+                ui.icon(Icons.PACKAGE, 20, ui.theme().accent());
+                ui.icon(Icons.SEARCH, 20, ui.theme().muted());
+                ui.icon(Icons.REFRESH, 20, ui.theme().text());
+            });
             ui.separator();
             ui.caption("Button variants");
             ui.row(6, () -> {
@@ -163,7 +184,7 @@ public final class ComponentGallery implements App {
     }
 
     private void choices(Ui ui, float width) {
-        ui.card(width, () -> {
+        ui.container(width, ui.theme().card(), () -> {
             ui.caption("Select");
             ui.select(this.format, "Choose a format", FORMATS);
             ui.caption("Searchable selection");
@@ -194,7 +215,7 @@ public final class ComponentGallery implements App {
     }
 
     private void values(Ui ui, float width) {
-        ui.card(width, () -> {
+        ui.container(width, ui.theme().card(), () -> {
             ui.caption("Volume");
             ui.badge(Math.round(this.volume * 100) + "%", Tone.INFO);
             this.volume = ui.slider(this.volume);
@@ -221,7 +242,7 @@ public final class ComponentGallery implements App {
     }
 
     private void feedback(Ui ui, float width) {
-        ui.card(width, () -> {
+        ui.container(width, ui.theme().card(), () -> {
             ui.alert("The workspace is ready.", Tone.SUCCESS);
             if (ui.button("Show notification", ButtonVariant.SECONDARY)) ui.toast("Changes saved", Tone.SUCCESS);
             ui.row(8, () -> {
@@ -253,7 +274,7 @@ public final class ComponentGallery implements App {
     }
 
     private void navigation(Ui ui, float width) {
-        ui.card(width, () -> {
+        ui.container(width, ui.theme().card(), () -> {
             ui.caption("Breadcrumb");
             var destination = ui.breadcrumb(switch (this.path) {
                 case 0 -> new String[] {"Workspace"};
@@ -270,7 +291,7 @@ public final class ComponentGallery implements App {
     }
 
     private void data(Ui ui, float width) {
-        ui.card(width, () -> {
+        ui.container(width, ui.theme().card(), () -> {
             ui.caption("Table");
             this.row = ui.table(new String[] {"Name", "Kind", "Modified"}, FILES, this.row, index -> FILES.get(index).getFirst());
             if (this.row >= 0) ui.badge(FILES.get(this.row).getFirst() + " selected", Tone.INFO);
@@ -286,9 +307,9 @@ public final class ComponentGallery implements App {
             });
             ui.labeledSeparator("Calendar");
             ui.row(8, () -> {
-                if (ui.button("‹", ButtonVariant.OUTLINE)) this.month = this.month.minusMonths(1);
+                if (ui.button("", ButtonVariant.OUTLINE, Icons.CHEVRON_LEFT, true)) this.month = this.month.minusMonths(1);
                 ui.badge(this.month.toString(), Tone.INFO);
-                if (ui.button("›", ButtonVariant.OUTLINE)) this.month = this.month.plusMonths(1);
+                if (ui.button("", ButtonVariant.OUTLINE, Icons.CHEVRON_RIGHT, true)) this.month = this.month.plusMonths(1);
             });
             this.day = ui.calendar(this.month, this.day);
             ui.text("Selected date: " + this.day);
@@ -298,7 +319,7 @@ public final class ComponentGallery implements App {
     }
 
     private void panels(Ui ui, float width) {
-        ui.card(width, () -> {
+        ui.container(width, ui.theme().card(), () -> {
             ui.caption("Collapsible");
             this.expanded = ui.collapsible("Release notes", this.expanded,
                     () -> ui.text("The latest release includes keyboard and layout improvements."));
@@ -318,8 +339,38 @@ public final class ComponentGallery implements App {
         });
     }
 
+    private void icons(Ui ui) {
+        if (ui.textInput(this.iconSearch, "Find an icon", Icons.SEARCH).changed()) this.iconRows.offset(0);
+        var query = this.iconSearch.text().strip().toLowerCase(Locale.ROOT);
+        var matches = Arrays.stream(ICONS).filter(icon -> query.isEmpty()
+                || icon.label().toLowerCase(Locale.ROOT).contains(query)
+                || icon.category().label().toLowerCase(Locale.ROOT).contains(query)
+                || icon.keywords().stream().anyMatch(keyword -> keyword.contains(query))).toList();
+        if (matches.isEmpty()) {
+            ui.text("No matching icons");
+            return;
+        }
+        int columns = Math.max(1, (int) (ui.availableWidth() / 138));
+        int rows = Math.ceilDiv(matches.size(), columns);
+        var options = new ScrollOptions(ScrollOptions.Scrollbar.HOVER, true);
+        ui.virtualList(this.iconRows, Math.max(60, ui.height() - 182), 44, rows, options,
+                index -> matches.get(index * columns), index -> ui.row(0, () -> {
+                    var width = ui.availableWidth() / columns;
+                    for (var i = index * columns; i < Math.min(matches.size(), (index + 1) * columns); i++) {
+                        var icon = matches.get(i);
+                        ui.container(width, 44, ContainerStyle.row().padding(8).gap(7), () -> {
+                            ui.icon(icon, 20, ui.theme().text());
+                            ui.column(ui.availableWidth(), 0, () -> {
+                                ui.label(icon.label(), 12, true, ui.theme().text());
+                                ui.label(icon.category().label(), 10, false, ui.theme().muted());
+                            });
+                        });
+                    }
+                }));
+    }
+
     private void appearance(Ui ui, float width) {
-        ui.card(width, () -> {
+        ui.container(width, ui.theme().card(), () -> {
             ui.caption("Theme");
             ui.row(18, () -> {
                 if (ui.radio("Light", !this.dark)) this.dark = false;
@@ -335,6 +386,6 @@ public final class ComponentGallery implements App {
     }
 
     void main() {
-        Niui.run(new Niui.WindowOptions("niui Components", 940, 545, 740, 480), this);
+        Niui.run(new Niui.WindowOptions("niui Components", 940, 545, 740, 480, Niui.WindowStyle.TITLED), this);
     }
 }

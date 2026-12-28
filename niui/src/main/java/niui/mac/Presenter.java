@@ -64,14 +64,14 @@ final class Presenter implements AutoCloseable {
     private long serial;
 
     /// Adds a layer for the frames to `view`'s layer.
-    Presenter(MemorySegment view) {
+    Presenter(MemorySegment view, boolean opaque) {
         var root = msg(view, sel("layer"));
         this.layer = msg(cls("CALayer"), sel("layer"));
         send(this.layer, sel("setAnchorPoint:"), new Mac.Point(0, 0));
         // macOS layers start at the bottom left; frames start at the top.
         send(this.layer, sel("setGeometryFlipped:"), true);
         send(this.layer, sel("setContentsGravity:"), Sym.kCAGravityTopLeft);
-        send(this.layer, sel("setOpaque:"), true);
+        send(this.layer, sel("setOpaque:"), opaque);
         send(root, sel("addSublayer:"), this.layer);
     }
 

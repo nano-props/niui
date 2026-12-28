@@ -9,11 +9,48 @@ import java.time.LocalTime;
 import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.List;
+import niui.icons.Icons;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 final class UiControlsTest extends UiTestSupport {
+    @Test
+    void segmentedOptionsHaveNoninteractiveSpacing() {
+        var selected = new int[] {1};
+        App app = ui -> selected[0] = ui.segmented(selected[0], "Updates", "Installed");
+        this.ui.reducedMotion(true);
+        this.input.mouseX = 40;
+        this.input.mouseY = 16;
+        this.frame(app);
+        var hover = this.ui.commands().stream().filter(command ->
+                command instanceof Cmd.Box box && box.y() == 3 && box.fill() == this.ui.theme().hover()).findFirst().orElseThrow();
+        var active = this.ui.commands().stream().filter(command ->
+                command instanceof Cmd.Box box && box.y() == 3 && box.fill() == this.ui.theme().surface()).findFirst().orElseThrow();
+        assertEquals(4, active.x() - hover.x() - hover.w());
+
+        this.input.mouseX = 99;
+        this.input.pressed = this.input.down = true;
+        this.frame(app);
+        this.input.down = false;
+        this.input.released = true;
+        this.frame(app);
+        assertEquals(1, selected[0]);
+    }
+
+    @Test
+    void rowLabelsAndCheckboxTextShareABaseline() {
+        this.frame(ui -> ui.row(0, () -> {
+            ui.column(90, 0, () -> ui.checkbox("Package", true, 39));
+            ui.column(70, 0, () -> ui.label("1.2.3", 13, false, ui.theme().text(), 39));
+        }));
+        var texts = this.ui.commands().stream().filter(Cmd.Text.class::isInstance)
+                .map(Cmd.Text.class::cast).toList();
+        assertEquals("Package", texts.getFirst().text());
+        assertEquals("1.2.3", texts.getLast().text());
+        assertEquals(texts.getFirst().baseline(), texts.getLast().baseline());
+    }
+
     @Test
     void sliderUsesStoredValue() {
         var slider = new App() {
@@ -88,6 +125,36 @@ final class UiControlsTest extends UiTestSupport {
         this.input.key = Input.Key.ENTER;
         this.frame(app);
         assertEquals(1, activated[0]);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void choiceGroupUsesOneTabStopAndArrowNavigation(boolean segmented) {
+        var selected = new int[] {1};
+        var clicked = new int[1];
+        App app = ui -> {
+            var choices = new String[]{"One", "Two", "Three"};
+            selected[0] = segmented ? ui.segmented(selected[0], choices) : ui.tabs(selected[0], choices);
+            if (ui.button("Continue", ButtonVariant.PRIMARY)) clicked[0]++;
+        };
+        this.frame(app);
+        this.tab(app, false);
+        this.input.key = Input.Key.RIGHT;
+        this.frame(app);
+        assertEquals(2, selected[0]);
+        this.input.key = Input.Key.RIGHT;
+        this.frame(app);
+        assertEquals(0, selected[0]);
+        this.input.key = Input.Key.END;
+        this.frame(app);
+        assertEquals(2, selected[0]);
+        this.input.key = Input.Key.HOME;
+        this.frame(app);
+        assertEquals(0, selected[0]);
+        this.tab(app, false);
+        this.input.key = Input.Key.ENTER;
+        this.frame(app);
+        assertEquals(1, clicked[0]);
     }
 
     @ParameterizedTest
@@ -188,9 +255,9 @@ final class UiControlsTest extends UiTestSupport {
         App app = ui -> page[0] = ui.pagination(page[0], 24);
         assertTrue(this.ui.build(app, this.input, 500, 240));
         var next = this.ui.commands().stream()
-                .filter(command -> command instanceof Cmd.Text label && label.text().equals("›"))
+                .filter(command -> command instanceof Cmd.Glyph glyph && glyph.icon() == Icons.CHEVRON_RIGHT)
                 .findFirst().orElseThrow();
-        this.input.mouseX = next.x() + 12;
+        this.input.mouseX = next.x() + next.w() / 2;
         this.input.mouseY = 16;
 
         for (var expected = 4; expected <= 5; expected++) {

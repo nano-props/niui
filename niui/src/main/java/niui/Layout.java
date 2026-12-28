@@ -85,19 +85,24 @@ final class Layout {
         return box;
     }
 
-    /// A card of the given width, centered horizontally at the top level.
-    Rect card(float w, Runnable body) {
+    Rect container(float width, ContainerStyle style, Runnable body) {
         var parent = this.boxes.getFirst();
-        var topLevel = this.boxes.size() == 1;
-        w = Math.clamp(w, 0, Math.max(0, this.availableWidth() - (topLevel ? 32 : 0)));
-        var x = topLevel ? (this.width - w) / 2 : parent.nextX();
-        var margin = topLevel ? 32 : 0;
-        var y = parent.nextY() + margin;
-        final float pad = 20;
-        var box = this.nest(new Box(x + pad, y + pad, Math.max(0, w - 2 * pad), 12, false), body);
-        var h = box.height() + 2 * pad;
-        parent.advance(w, margin + h);
+        var w = Math.min(width, this.availableWidth());
+        var padding = Math.min(style.padding(), w / 2);
+        var x = parent.nextX();
+        var y = parent.nextY();
+        var box = this.nest(new Box(x + padding, y + padding, w - 2 * padding,
+                style.gap(), style.axis() == ContainerStyle.Axis.ROW), body);
+        var h = box.height() + 2 * padding;
+        parent.advance(w, h);
         return new Rect(x, y, w, h);
+    }
+
+    void containerContent(Rect bounds, ContainerStyle style, Runnable body) {
+        var padding = Math.min(style.padding(), Math.min(bounds.w(), bounds.h()) / 2);
+        var inner = bounds.inset(padding);
+        this.nest(new Box(inner.x(), inner.y(), inner.w(), style.gap(),
+                style.axis() == ContainerStyle.Axis.ROW), body);
     }
 
     /// Places children side by side.
@@ -137,9 +142,11 @@ final class Layout {
         }
     }
 
-    Rect floatingCard(float x, float y, float width, Runnable body) {
-        var box = this.nest(new Box(x + 20, y + 20, Math.max(0, width - 40), 10, false), body);
-        return new Rect(x, y, width, box.height() + 40);
+    Rect floatingContainer(float x, float y, float width, ContainerStyle style, Runnable body) {
+        var padding = Math.min(style.padding(), width / 2);
+        var box = this.nest(new Box(x + padding, y + padding, width - 2 * padding, style.gap(),
+                style.axis() == ContainerStyle.Axis.ROW), body);
+        return new Rect(x, y, width, box.height() + 2 * padding);
     }
 
     void overlay(Rect bounds, float gap, Runnable body) {

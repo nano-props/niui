@@ -14,8 +14,9 @@ final class DataViews {
         var current = selected >= 0 && selected < rows.size() ? selected : -1;
         var width = ui.availableWidth();
         var theme = painter.theme();
-        var header = layout.place(width, 30);
-        painter.fill(header, 5, theme.hover());
+        var metrics = theme.metrics();
+        var header = layout.place(width, metrics.rowHeight());
+        painter.fill(header, metrics.smallRadius(), theme.hover());
         cells(painter, header, List.of(columns), columns.length, true);
         if (rows.isEmpty()) {
             ui.text("No rows");
@@ -24,11 +25,11 @@ final class DataViews {
 
         var next = current;
         for (var i = 0; i < rows.size(); i++) {
-            var bounds = layout.place(width, 30);
+            var bounds = layout.place(width, metrics.rowHeight());
             var response = input.key(rowKey.apply(i), () -> input.hit(bounds, width > 0, true));
             if (response.clicked()) next = i;
             var fill = current == i ? theme.selection() : response.hover() ? theme.hover() : theme.surface();
-            painter.outline(bounds, 4, fill, response.showFocus() ? theme.focus() : 0, response.showFocus() ? 2 : 0);
+            painter.outline(bounds, metrics.smallRadius(), fill, response.showFocus() ? theme.focus() : 0, response.showFocus() ? 2 : 0);
             painter.fill(new Rect(bounds.x(), bounds.y() + bounds.h() - 1, width, 1), 0, theme.border());
             cells(painter, bounds, rows.get(i), columns.length, false);
         }
@@ -37,11 +38,12 @@ final class DataViews {
 
     private static void cells(Painter painter, Rect row, List<String> entries, int count, boolean heading) {
         var width = row.w() / count;
-        if (width <= 16) return;
+        var padding = painter.theme().metrics().spacing();
+        if (width <= 2 * padding) return;
         for (var i = 0; i < Math.min(entries.size(), count); i++) {
-            var cell = new Rect(row.x() + width * i + 8, row.y(), width - 16, row.h());
+            var cell = new Rect(row.x() + width * i + padding, row.y(), width - 2 * padding, row.h());
             var text = painter.fit(entries.get(i), cell.w(), 13, heading);
-            painter.label(cell, 0, text, 13, heading, painter.theme().text());
+            painter.label(cell, 0, text, 13, heading, heading ? painter.theme().muted() : painter.theme().text());
         }
     }
 
@@ -49,8 +51,8 @@ final class DataViews {
         var labelWidth = Math.min(140, ui.availableWidth() * 0.35f);
         for (var detail : details) {
             ui.row(10, () -> {
-                ui.column(labelWidth, 0, () -> ui.caption(detail.label()));
-                ui.text(detail.value());
+                ui.column(labelWidth, 0, () -> ui.label(detail.label(), 13, true, ui.theme().text(), 13 * 1.45f));
+                ui.paragraph(detail.value(), 13, ui.theme().muted());
             });
         }
     }

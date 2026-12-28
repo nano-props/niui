@@ -8,6 +8,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.function.IntConsumer;
 import java.util.function.IntFunction;
+import niui.icons.Icon;
+import niui.icons.Icons;
 
 /// The immediate-mode builder. [App#ui] calls its widget methods. Widgets lay out as they go and
 /// return their result where they are written: `if (ui.button("OK", ButtonVariant.PRIMARY)) ...`.
@@ -36,7 +38,10 @@ public final class Ui {
 
     private final Layout layout = new Layout();
     private final Animations animations = new Animations();
+    private long requestedWake = Long.MAX_VALUE;
     private boolean reducedMotion;
+    private boolean darkAppearance;
+    private Niui.Appearance appearance = Niui.Appearance.SYSTEM;
     private boolean pendingBuild;
     private final Interaction interaction = new Interaction();
     private final Input preparationInput = new Input();
@@ -69,6 +74,7 @@ public final class Ui {
     }
 
     boolean buildAt(App app, Input input, float width, float height, long time) {
+        this.requestedWake = Long.MAX_VALUE;
         this.animations.frame(time, this.reducedMotion);
         this.interaction.beginFrame();
         try {
@@ -156,13 +162,38 @@ public final class Ui {
     /// @param reduced whether the host requests reduced motion
     public void reducedMotion(boolean reduced) { this.reducedMotion = reduced; }
 
+    /// Updates the native appearance reported by the host.
+    /// @param dark whether the host window uses a dark appearance
+    public void darkAppearance(boolean dark) { this.darkAppearance = dark; }
+
+    /// {@return whether the host system uses a dark appearance}
+    public boolean darkAppearance() { return this.darkAppearance; }
+
+    /// Selects an appearance for the window chrome and native background material.
+    /// The theme for custom controls is selected separately with [#theme(Theme)].
+    /// @param appearance native appearance preference
+    public void appearance(Niui.Appearance appearance) { this.appearance = Objects.requireNonNull(appearance); }
+
+    /// {@return the requested native appearance}
+    public Niui.Appearance appearance() { return this.appearance; }
+
     /// {@return whether pending builds, input or animations require another frame}
     public boolean needsFrame() {
         return this.pendingBuild || !this.pendingInputs.isEmpty() || this.animations.needsFrame();
     }
 
     /// {@return the next monotonic wake-up time in nanoseconds, or `Long.MAX_VALUE` when idle}
-    public long nextWakeNanos() { return this.animations.nextWake(); }
+    public long nextWakeNanos() { return Math.min(this.requestedWake, this.animations.nextWake()); }
+
+    /// Requests a frame after the given delay. Call during [App#ui] to check external state.
+    /// The earliest request made in this frame wins, including across layout passes.
+    /// The next frame can request another wake-up. Reduce Motion does not suppress this request.
+    /// @param milliseconds positive delay before the next frame
+    public void requestFrameAfter(int milliseconds) {
+        if (milliseconds <= 0) throw new IllegalArgumentException("Frame delay must be positive");
+        long wake = this.animations.now() + milliseconds * 1_000_000L;
+        this.requestedWake = Math.min(this.requestedWake, wake);
+    }
 
     /// Transitions a value within the current widget key scope.
     /// @param key stable animation identity within this scope
@@ -230,11 +261,28 @@ public final class Ui {
 
     void group(Runnable body) { this.interaction.group(body); }
 
-    /// A card of the given width. Top-level cards are centered horizontally and stack vertically.
-    /// @param width requested card width in logical pixels
-    /// @param body card contents
-    public void card(float width, Runnable body) {
-        this.painter.card(() -> this.layout.card(width, body));
+    /// Places a container whose height follows its content.
+    /// @param width requested width, limited to the available width
+    /// @param style layout and appearance
+    /// @param body children in display order
+    public void container(float width, ContainerStyle style, Runnable body) {
+        if (!Float.isFinite(width) || width < 0) throw new IllegalArgumentException("Invalid container width");
+        this.interaction.group(() -> this.painter.container(style, () -> this.layout.container(width, style, body)));
+    }
+
+    /// Places a fixed-size container and clips its children to its bounds.
+    /// @param width requested width, limited to the available width
+    /// @param height height in logical pixels
+    /// @param style layout and appearance
+    /// @param body children in display order
+    public void container(float width, float height, ContainerStyle style, Runnable body) {
+        if (!Float.isFinite(width) || !Float.isFinite(height) || width < 0 || height < 0) {
+            throw new IllegalArgumentException("Invalid container dimensions");
+        }
+        var bounds = this.layout.place(Math.min(width, this.availableWidth()), height);
+        this.painter.outline(bounds, style.radius(), style.background(), style.border(), style.border() == 0 ? 0 : 1);
+        this.interaction.group(() -> this.painter.clip(bounds, () -> this.interaction.clip(bounds,
+                () -> this.layout.containerContent(bounds, style, body))));
     }
 
     /// Places children side by side.
@@ -265,7 +313,16 @@ public final class Ui {
     /// @param height viewport height in logical pixels
     /// @param content scrollable contents
     public void scroll(ScrollState state, float height, Runnable content) {
-        ScrollArea.show(this.layout, this.painter, this.interaction, state, height, content);
+        this.scroll(state, height, ScrollOptions.DEFAULT, content);
+    }
+
+    /// Clips and scrolls content using the given scrollbar policy.
+    /// @param state scroll position retained across frames
+    /// @param height viewport height in logical pixels
+    /// @param options visibility and gutter
+    /// @param content scrollable contents
+    public void scroll(ScrollState state, float height, ScrollOptions options, Runnable content) {
+        ScrollArea.show(this.layout, this.painter, this.interaction, this.animations, state, height, options, content);
     }
 
     /// Shows only the visible rows of a fixed-height list. Keys identify rows across builds.
@@ -277,7 +334,21 @@ public final class Ui {
     /// @param row builds a visible row by zero-based index
     public void virtualList(ScrollState state, float height, float rowHeight, int count,
             IntFunction<?> rowKey, IntConsumer row) {
-        ScrollArea.virtualList(this.layout, this.painter, this.interaction, state, height, rowHeight, count, rowKey, row);
+        this.virtualList(state, height, rowHeight, count, ScrollOptions.DEFAULT, rowKey, row);
+    }
+
+    /// Builds only visible rows using the given scrollbar policy.
+    /// @param state scroll position retained across frames
+    /// @param height viewport height in logical pixels
+    /// @param rowHeight fixed row height in logical pixels
+    /// @param count total row count
+    /// @param options visibility and gutter
+    /// @param rowKey maps a zero-based row index to a stable, unique key
+    /// @param row builds a visible row by zero-based index
+    public void virtualList(ScrollState state, float height, float rowHeight, int count,
+            ScrollOptions options, IntFunction<?> rowKey, IntConsumer row) {
+        ScrollArea.virtualList(this.layout, this.painter, this.interaction, this.animations,
+                state, height, rowHeight, count, options, rowKey, row);
     }
 
     /// Draws a horizontal rule across the available width.
@@ -288,20 +359,25 @@ public final class Ui {
     /// Draws a label between two horizontal rules.
     /// @param label text to center
     public void labeledSeparator(String label) {
-        var width = Math.max(0, this.availableWidth() - this.painter.measure(label, 13, false).width() - 20) / 2;
-        this.row(10, () -> {
-            this.separatorLine(width);
-            this.text(label);
-            this.separatorLine(width);
-        });
-    }
-
-    private void separatorLine(float width) {
-        var bounds = this.layout.place(width, 16);
-        this.painter.fill(new Layout.Rect(bounds.x(), bounds.y() + 8, bounds.w(), 1), 0, this.theme().border());
+        var available = this.availableWidth();
+        var gap = this.theme().metrics().spacing();
+        var text = this.painter.fit(label, available - 4 * gap, 13, false);
+        if (text.isEmpty()) {
+            this.separator();
+            return;
+        }
+        var measured = this.painter.measure(text, 13, false);
+        var height = Math.max(20, measured.height());
+        var bounds = this.layout.place(available, height);
+        var rule = (available - measured.width() - 2 * gap) / 2;
+        var y = bounds.y() + (height - 1) / 2;
+        this.painter.fill(new Layout.Rect(bounds.x(), y, rule, 1), 0, this.theme().border());
+        this.painter.fill(new Layout.Rect(bounds.x() + available - rule, y, rule, 1), 0, this.theme().border());
+        this.painter.label(bounds, 0.5f, text, 13, false, this.theme().muted());
     }
 
     private void text(String s, float size, boolean bold, int color, boolean live) {
+        s = this.painter.fit(s, this.availableWidth(), size, bold);
         var metrics = this.painter.measure(s, size, bold);
         var bounds = this.layout.place(metrics.width(), metrics.height());
         this.painter.text(bounds, s, size, bold, color, metrics.ascent(), live);
@@ -323,6 +399,68 @@ public final class Ui {
     /// @param s text to display
     public void text(String s) { this.text(s, 13, false, this.theme().muted(), false); }
 
+    /// Draws an icon in a square in the current layout.
+    /// @param icon geometry on the icon grid
+    /// @param size side length in logical pixels
+    /// @param color tint in `0xAARRGGBB`
+    public void icon(Icon icon, float size, int color) {
+        this.icon(icon, size, color, 0);
+    }
+
+    /// Draws a clockwise spinning icon. Shows the icon at rest when Reduce Motion is enabled.
+    /// @param icon geometry on the icon grid
+    /// @param size side length in logical pixels
+    /// @param color tint in `0xAARRGGBB`
+    /// @param seconds duration of one full turn
+    public void spinningIcon(Icon icon, float size, int color, double seconds) {
+        if (!Double.isFinite(seconds) || seconds <= 0) throw new IllegalArgumentException("Invalid spin duration");
+        this.icon(icon, size, color, this.animations.phase(seconds));
+    }
+
+    private void icon(Icon icon, float size, int color, double turns) {
+        if (!Float.isFinite(size) || size <= 0) throw new IllegalArgumentException("Invalid icon size");
+        this.painter.icon(this.layout.place(size, size), Objects.requireNonNull(icon), color, turns);
+    }
+
+    /// Shows a styled line, fitting it to the available width with an ellipsis when needed.
+    /// @param text line to draw
+    /// @param size font size in logical pixels
+    /// @param bold whether to use bold type
+    /// @param color color in `0xAARRGGBB`
+    public void label(String text, float size, boolean bold, int color) {
+        if (!Float.isFinite(size) || size <= 0) throw new IllegalArgumentException("Invalid font size");
+        this.text(text, size, bold, color, false);
+    }
+
+    /// Shows a fitted line, centered vertically in a slot of the given height.
+    /// @param text line to draw
+    /// @param size font size in logical pixels
+    /// @param bold whether to use bold type
+    /// @param color color in `0xAARRGGBB`
+    /// @param height slot height in logical pixels
+    public void label(String text, float size, boolean bold, int color, float height) {
+        if (!Float.isFinite(size) || size <= 0 || !Float.isFinite(height) || height < 0) {
+            throw new IllegalArgumentException("Invalid label dimensions");
+        }
+        var bounds = this.layout.place(this.availableWidth(), height);
+        this.painter.label(bounds, 0, this.painter.fit(text, bounds.w(), size, bold), size, bold, color);
+    }
+
+    /// Wraps text to the current width, preserving explicit line breaks.
+    /// @param text text to wrap
+    /// @param size font size in logical pixels
+    /// @param color color in `0xAARRGGBB`
+    public void paragraph(String text, float size, int color) {
+        if (!Float.isFinite(size) || size <= 0) throw new IllegalArgumentException("Invalid font size");
+        var width = this.availableWidth();
+        var lineHeight = Math.max(size * 1.45f, this.painter.measure("Hg", size, false).height());
+        this.column(width, 0, () -> {
+            for (var line : this.painter.wrap(text, width, size, false)) {
+                this.label(line, size, false, color, Math.max(lineHeight, this.painter.measure(line, size, false).height()));
+            }
+        });
+    }
+
     /// Text whose content follows the next repaint, such as frame statistics.
     /// Moving it or changing its style requests a repaint.
     /// @param s text to display
@@ -342,8 +480,24 @@ public final class Ui {
     /// @param enabled whether the button accepts input
     /// @return whether the user activated the button
     public boolean button(String label, ButtonVariant variant, boolean enabled) {
-        return this.controls.button(label, variant, enabled);
+        return this.button(label, variant, null, enabled);
     }
+
+    /// Shows a button with a leading icon and a text label.
+    /// @param label button text
+    /// @param variant visual treatment
+    /// @param icon leading icon, or null for a text-only button
+    /// @param enabled whether the button accepts input
+    /// @return whether the user activated the button
+    public boolean button(String label, ButtonVariant variant, Icon icon, boolean enabled) {
+        return this.controls.button(label, variant, icon, enabled);
+    }
+
+    /// Measures the width of a button with the current theme.
+    /// @param label button text
+    /// @param icon leading icon, or null
+    /// @return button width in logical pixels
+    public float buttonWidth(String label, Icon icon) { return this.controls.buttonWidth(label, icon); }
 
     /// Disables the button when no clipboard is available.
     /// @param label button text
@@ -351,7 +505,7 @@ public final class Ui {
     /// @return whether activation successfully copied the text
     public boolean copyButton(String label, String text) {
         var clipboard = this.interaction.input().clipboard;
-        return this.button(label, ButtonVariant.OUTLINE, clipboard != null) && clipboard.writeText(text);
+        return this.button(label, ButtonVariant.OUTLINE, Icons.COPY, clipboard != null) && clipboard.writeText(text);
     }
 
     /// Toggles the selection on each activation.
@@ -366,13 +520,36 @@ public final class Ui {
     /// @param label display label
     /// @param selected current selection state
     /// @return whether the user activated this item
-    public boolean navItem(String label, boolean selected) { return this.controls.navItem(label, selected); }
+    public boolean navItem(String label, boolean selected) {
+        return this.navItem(label, null, this.theme().text(), "", selected);
+    }
+
+    /// Shows a navigation item with an optional icon and trailing value.
+    /// @param label navigation label
+    /// @param icon leading icon, or null
+    /// @param iconColor icon color in `0xAARRGGBB`
+    /// @param detail trailing value, or an empty string
+    /// @param selected whether the item is active
+    /// @return whether the user activated the item
+    public boolean navItem(String label, Icon icon, int iconColor, String detail, boolean selected) {
+        return this.controls.navItem(label, icon, iconColor, detail, selected);
+    }
 
     /// Shows a checkbox beside its label.
     /// @param label display label
     /// @param value current checked state
     /// @return the updated checked state
     public boolean checkbox(String label, boolean value) { return this.controls.checkbox(label, value); }
+
+    /// Shows a checkbox centered in a row of the given height.
+    /// @param label display label
+    /// @param value current checked state
+    /// @param height row height in logical pixels
+    /// @return the updated checked state
+    public boolean checkbox(String label, boolean value, float height) {
+        if (!Float.isFinite(height) || height < 16) throw new IllegalArgumentException("Invalid checkbox height");
+        return this.controls.checkbox(label, value, height);
+    }
 
     /// Shows one option in an application-managed group.
     /// @param label display label
@@ -441,17 +618,18 @@ public final class Ui {
         this.progress(this.animate(key, Controls.fraction(fraction), Motion.QUICK));
     }
 
-    /// Shows mutually exclusive buttons.
+    /// Shows mutually exclusive buttons with one Tab stop. Left, Right, Home and End change the selection.
     /// @param selected current zero-based index
     /// @param labels labels in display order
     /// @return the selected index, or `-1` for an empty group
     public int segmented(int selected, String... labels) {
         var options = List.of(labels);
         return this.interaction.group(options, () ->
-                this.interaction.value(selected, Selections.options(this, this.controls, selected, options)));
+                this.interaction.value(selected, this.controls.segmented(selected, options)));
     }
 
-    /// Shows an underlined tab strip. The application supplies the tab content.
+    /// Shows an underlined tab strip with one Tab stop. Left, Right, Home and End change the selection.
+    /// The application supplies the tab content.
     /// @param selected current zero-based index
     /// @param labels labels in display order
     /// @return the selected index, or `-1` for an empty group
@@ -474,7 +652,7 @@ public final class Ui {
     /// @return the activated ancestor index starting at zero, or `-1` if none
     public int breadcrumb(String... path) {
         var options = List.of(path);
-        return this.interaction.group(options, () -> Selections.breadcrumb(this, options));
+        return this.interaction.group(options, () -> Selections.breadcrumb(this, this.controls, options));
     }
 
     /// Opens an anchored list of choices.
@@ -483,7 +661,7 @@ public final class Ui {
     /// @param options choices in original order
     /// @return whether the selected index changed
     public boolean select(SelectState state, String placeholder, ChoiceList options) {
-        return PopupChoices.select(this, this.controls, this.interaction, this.animations, this.popups,
+        return PopupChoices.select(this, this.controls, this.interaction, this.popups,
                 state, placeholder, options, false);
     }
 
@@ -493,7 +671,7 @@ public final class Ui {
     /// @param options choices in original order
     /// @return whether the selected index changed
     public boolean comboBox(SelectState state, String placeholder, ChoiceList options) {
-        return PopupChoices.select(this, this.controls, this.interaction, this.animations, this.popups,
+        return PopupChoices.select(this, this.controls, this.interaction, this.popups,
                 state, placeholder, options, true);
     }
 
@@ -503,7 +681,7 @@ public final class Ui {
     /// @param items actions in display order
     /// @return the activated zero-based index, or `-1` if none
     public int menu(Object key, String label, ChoiceList items) {
-        return PopupChoices.menu(this, this.controls, this.interaction, this.animations, this.popups,
+        return PopupChoices.menu(this, this.controls, this.interaction, this.popups,
                 key, label, items);
     }
 
@@ -512,8 +690,17 @@ public final class Ui {
     /// @param placeholder text shown when empty
     /// @return change and submission events for this field
     public TextEdit textInput(TextFieldState state, String placeholder) {
+        return this.textInput(state, placeholder, null);
+    }
+
+    /// Shows a single-line input with an optional leading icon.
+    /// @param state text and caret retained across frames
+    /// @param placeholder text shown when empty
+    /// @param icon leading icon, or null
+    /// @return change and submission events for this field
+    public TextEdit textInput(TextFieldState state, String placeholder, Icon icon) {
         return this.interaction.key(state, () ->
-                TextField.show(this.layout, this.painter, this.interaction, state, placeholder));
+                TextField.show(this.layout, this.painter, this.interaction, state, placeholder, icon));
     }
 
     /// A labelled integer stepper with inclusive bounds.
@@ -523,7 +710,7 @@ public final class Ui {
     /// @param step positive increment or decrement
     /// @return the adjusted value within the bounds
     public int numberInput(int value, int minimum, int maximum, int step) {
-        return this.interaction.value(value, Selections.numberInput(this, value, minimum, maximum, step));
+        return this.interaction.value(value, Selections.numberInput(this, this.indicators, value, minimum, maximum, step));
     }
 
     /// Shows a heading that toggles a group.
@@ -557,14 +744,14 @@ public final class Ui {
     /// Shows an inline calendar that can be opened and closed.
     /// @param state selection and displayed month retained across frames
     /// @return whether the selected date changed
-    public boolean datePicker(DatePickerState state) { return Selections.datePicker(this, state); }
+    public boolean datePicker(DatePickerState state) { return Selections.datePicker(this, this.indicators, state); }
 
     /// Steps the time forward or backward across midnight.
     /// @param time current time
     /// @param stepMinutes minutes per step, from 1 through 1439
     /// @return the adjusted time of day
     public LocalTime timeInput(LocalTime time, int stepMinutes) {
-        return Selections.timeInput(this, time, stepMinutes);
+        return Selections.timeInput(this, this.indicators, time, stepMinutes);
     }
 
     /// Shows a selectable list. Keys identify rows across builds. The app owns the selected index.
@@ -591,7 +778,7 @@ public final class Ui {
     /// @param children child rows to build when expanded
     /// @return the updated expansion state
     public boolean treeItem(String label, boolean expanded, Runnable children) {
-        var next = this.navItem((expanded ? "▾  " : "▸  ") + label, expanded) != expanded;
+        var next = Selections.disclosureRow(this, label, expanded) != expanded;
         this.group(() -> {
             if (next) this.row(0, () -> {
                 this.space(18);
@@ -622,22 +809,24 @@ public final class Ui {
     /// @param invalid whether to show the feedback as an error
     /// @param content control to build
     public void field(String label, String hint, boolean invalid, Runnable content) {
-        this.group(() -> {
+        this.group(() -> this.column(this.availableWidth(), this.theme().metrics().spacing(), () -> {
             this.caption(label);
             content.run();
             if (!hint.isEmpty()) {
                 if (invalid) this.alert(hint, Tone.DANGER);
-                else this.text(hint);
+                else this.paragraph(hint, 13, this.theme().muted());
             }
-        });
+        }));
     }
 
     /// Describes an empty view.
     /// @param title heading
     /// @param description explanation below the heading
     public void empty(String title, String description) {
-        this.heading(title);
-        this.text(description);
+        this.column(this.availableWidth(), 4, () -> {
+            this.heading(title);
+            this.paragraph(description, 13, this.theme().muted());
+        });
     }
 
     /// Displays a sequence of property names and values.

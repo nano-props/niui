@@ -8,6 +8,8 @@ import java.io.IOException;
 import java.lang.foreign.MemorySegment;
 import java.nio.file.Path;
 import java.util.Arrays;
+import niui.Cmd;
+import niui.icons.Icon;
 
 /// Pixels to draw on: premultiplied BGRA, which reads as `0xAARRGGBB` in a little-endian int.
 /// `stride` is the number of pixels per row, which may be more than the width. Shapes are drawn
@@ -66,11 +68,46 @@ final class Surface {
     }
 
     void fill(Clip clip, int color) {
+        var alpha = color >>> 24;
+        if (alpha != 255) {
+            color = alpha << 24 | div255((color >> 16 & 255) * alpha + 127) << 16
+                    | div255((color >> 8 & 255) * alpha + 127) << 8 | div255((color & 255) * alpha + 127);
+        }
         for (var y = clip.y0(); y < clip.y1(); y++) this.span(y * this.stride + clip.x0(), clip.width(), color);
     }
 
     void tint(Clip clip, int color) {
         for (var y = clip.y0(); y < clip.y1(); y++) this.blendSpan(y * this.stride + clip.x0(), clip.width(), color, 255);
+    }
+
+    void icon(Cmd.Glyph icon, Clip clip) {
+        if (icon.w() <= 0 || icon.color() >>> 24 == 0) return;
+        double ox = icon.x() * this.scale, oy = icon.y() * this.scale;
+        double side = icon.w() * this.scale, unit = side / Icon.GRID;
+        int left = Math.max(clip.x0(), (int) Math.floor(ox));
+        int top = Math.max(clip.y0(), (int) Math.floor(oy));
+        int right = Math.min(clip.x1(), (int) Math.ceil(ox + side));
+        int bottom = Math.min(clip.y1(), (int) Math.ceil(oy + side));
+        var strokes = icon.icon().strokes();
+        var center = Icon.GRID / 2;
+        var radians = icon.turns() * 2 * Math.PI;
+        var cos = Math.cos(radians);
+        var sin = Math.sin(radians);
+        for (var py = top; py < bottom; py++) {
+            double y = (py + 0.5 - oy) / unit;
+            for (var px = left; px < right; px++) {
+                double x = (px + 0.5 - ox) / unit;
+                // Map the pixel back into the unrotated icon's coordinate space.
+                double sampleX = center + cos * (x - center) + sin * (y - center);
+                double sampleY = center - sin * (x - center) + cos * (y - center);
+                double distance = Double.POSITIVE_INFINITY;
+                for (var i = 0; i < strokes.size(); i++) {
+                    distance = Math.min(distance, IconRaster.distance(strokes.get(i), sampleX, sampleY));
+                }
+                var alpha = alpha(coverage(0.5 + (Icon.STROKE_WIDTH / 2 - distance) * unit));
+                this.blend(py * this.stride + px, icon.color(), alpha);
+            }
+        }
     }
 
     /// An antialiased rounded rectangle, with an optional border inside its edge.

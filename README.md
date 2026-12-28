@@ -13,6 +13,8 @@ Add the Gradle dependency and replace `VERSION` with a release from [Maven Centr
 implementation("io.github.cbdyzj:niui:VERSION")
 ```
 
+The [niui-icons](niui-icons) module supplies the line icons used by niui widgets.
+
 ```java
 import niui.*;
 
@@ -21,7 +23,7 @@ public final class Counter implements App {
 
     @Override
     public void ui(Ui ui) {
-        ui.card(320, () -> {
+        ui.container(320, ui.theme().card(), () -> {
             ui.heading("Clicked " + this.count + " times");
             ui.row(8, () -> {
                 if (ui.button("Click", ButtonVariant.PRIMARY)) this.count++;
@@ -32,7 +34,7 @@ public final class Counter implements App {
     }
 
     public static void main(String[] args) {
-        Niui.run(new Niui.WindowOptions("Counter", 420, 300, 360, 260), new Counter());
+        Niui.run(new Niui.WindowOptions("Counter", 420, 300, 360, 260, Niui.WindowStyle.TITLED), new Counter());
     }
 }
 ```

@@ -1,5 +1,7 @@
 package niui;
 
+import niui.icons.Icon;
+
 /// One thing a frame draws, in logical pixels. Frames are compared command by command.
 public sealed interface Cmd {
     /// {@return the left edge of the command bounds in logical pixels}
@@ -36,6 +38,18 @@ public sealed interface Cmd {
     /// @param live whether text-only changes can wait for another repaint
     record Text(float x, float y, float w, float h, String text, float size, boolean bold, int color, float baseline,
             boolean live) implements Cmd {}
+
+    /// A square of stroked icon geometry, tinted with one color.
+    /// @param x left edge
+    /// @param y top edge
+    /// @param size side length in logical pixels
+    /// @param icon geometry on the icon grid
+    /// @param color tint in `0xAARRGGBB`
+    /// @param turns clockwise rotation about the center, in full turns
+    record Glyph(float x, float y, float size, Icon icon, int color, double turns) implements Cmd {
+        @Override public float w() { return this.size; }
+        @Override public float h() { return this.size; }
+    }
 
     /// Clips a command to a rectangle in logical pixels.
     /// @param x left edge

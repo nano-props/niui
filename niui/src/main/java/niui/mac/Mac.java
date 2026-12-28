@@ -112,6 +112,18 @@ final class Mac {
         } catch (Throwable t) { throw fail(t); }
     }
 
+    static void trackPointer(MemorySegment view) {
+        // Enter/exit events for the visible rect, also during drags.
+        long options = 0x01 | 0x80 | 0x200 | 0x400;
+        try (var arena = Arena.ofConfined()) {
+            var tracking = (MemorySegment) Fn.P_PP_RECT_JPP.invokeExact(Sym.objc_msgSend,
+                    msg(cls("NSTrackingArea"), sel("alloc")), sel("initWithRect:options:owner:userInfo:"),
+                    doubles(arena, 0, 0, 0, 0), options, view, NULL);
+            send(view, sel("addTrackingArea:"), tracking);
+            send(tracking, sel("release"));
+        } catch (Throwable t) { throw fail(t); }
+    }
+
     static void send(MemorySegment self, MemorySegment sel) {
         try { Fn.V_PP.invokeExact(Sym.objc_msgSend, self, sel); } catch (Throwable t) { throw fail(t); }
     }

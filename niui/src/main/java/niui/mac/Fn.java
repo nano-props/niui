@@ -48,6 +48,7 @@ final class Fn {
 
     // objc_msgSend(id, SEL, ...)
     static final MethodHandle P_PP = of(ADDRESS, ADDRESS, ADDRESS);
+    static final MethodHandle P_PPJ = of(ADDRESS, ADDRESS, ADDRESS, JAVA_LONG);
     static final MethodHandle P_PPP = of(ADDRESS, ADDRESS, ADDRESS, ADDRESS);
     static final MethodHandle V_PP = of(null, ADDRESS, ADDRESS);
     static final MethodHandle V_PPP = of(null, ADDRESS, ADDRESS, ADDRESS);
@@ -67,6 +68,7 @@ final class Fn {
     static final MethodHandle RECT_PP = of(RECT, ADDRESS, ADDRESS);
     /// `-[NSWindow initWithContentRect:styleMask:backing:defer:]`.
     static final MethodHandle P_PP_RECT_JJB = of(ADDRESS, ADDRESS, ADDRESS, RECT, JAVA_LONG, JAVA_LONG, JAVA_BYTE);
+    static final MethodHandle P_PP_RECT_JPP = of(ADDRESS, ADDRESS, ADDRESS, RECT, JAVA_LONG, ADDRESS, ADDRESS);
     /// `-[NSApplication nextEventMatchingMask:untilDate:inMode:dequeue:]`.
     static final MethodHandle P_PPJPPB = of(ADDRESS, ADDRESS, ADDRESS, JAVA_LONG, ADDRESS, ADDRESS, JAVA_BYTE);
 

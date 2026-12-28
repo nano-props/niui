@@ -1,3 +1,3 @@
 rootProject.name = "niui"
 
-include("niui", "niui-gallery")
+include("niui", "niui-icons", "niui-gallery")

@@ -2,6 +2,7 @@ package niui;
 
 import java.text.BreakIterator;
 import niui.Layout.Rect;
+import niui.icons.Icon;
 
 /// Edits graphemes and uses the shaped line for visual positions.
 final class TextField {
@@ -9,9 +10,16 @@ final class TextField {
 
     private TextField() {}
 
-    static Ui.TextEdit show(Layout layout, Painter painter, Interaction input, TextFieldState state, String placeholder) {
-        var bounds = layout.place(layout.availableWidth(), 32);
-        var interior = new Rect(bounds.x() + 8, bounds.y() + 2, Math.max(0, bounds.w() - 16), bounds.h() - 4);
+    static Ui.TextEdit show(Layout layout, Painter painter, Interaction input, TextFieldState state,
+            String placeholder, Icon icon) {
+        var theme = painter.theme();
+        var metrics = theme.metrics();
+        var bounds = layout.place(layout.availableWidth(), metrics.controlHeight());
+        var padding = metrics.spacing();
+        var iconSize = metrics.controlHeight() / 2;
+        var leading = icon == null ? padding : padding * 2 + iconSize;
+        var interior = new Rect(bounds.x() + leading, bounds.y() + 2,
+                Math.max(0, bounds.w() - leading - padding), bounds.h() - 4);
         var hit = input.hit(bounds, interior.w() > 0, false);
         var event = input.input();
         var fonts = painter.fonts();
@@ -26,8 +34,10 @@ final class TextField {
         var submitted = hit.focused() && event.key == Input.Key.ENTER && !event.repeat;
         if (changed || submitted) input.markChanged();
 
-        var theme = painter.theme();
-        painter.outline(bounds, 6, theme.surface(), hit.focused() ? theme.focus() : theme.border(), 1);
+        painter.outline(bounds, metrics.controlRadius(), theme.surface(), hit.focused() ? theme.focus() : theme.border(), 1);
+        if (icon != null && bounds.w() >= leading) {
+            painter.icon(new Rect(bounds.x() + padding, bounds.y(), iconSize, bounds.h()), icon, theme.muted());
+        }
         var text = state.text();
         var caret = caretOffset(state, fonts);
         var available = Math.max(0, interior.w() - 1);
@@ -40,14 +50,14 @@ final class TextField {
             var line = new Rect(interior.x() - state.offset, interior.y(), interior.w(), interior.h());
             if (hit.focused() && state.hasSelection()) {
                 for (var span : state.visualCarets(fonts, SIZE).selection(state.selectionStart(), state.selectionEnd())) {
-                    painter.fill(new Rect(line.x() + span.x(), bounds.y() + 6, span.end() - span.x(), 20),
+                    painter.fill(new Rect(line.x() + span.x(), bounds.y() + 6, span.end() - span.x(), bounds.h() - 12),
                             1, theme.selection());
                 }
             }
-            painter.label(line, 0, text.isEmpty() ? placeholder : text, SIZE, false,
+            painter.label(line, 0, text.isEmpty() ? painter.fit(placeholder, interior.w(), SIZE, false) : text, SIZE, false,
                     text.isEmpty() ? theme.muted() : theme.text());
             var x = line.x() + caret;
-            painter.fill(new Rect(x, bounds.y() + 7, 1, 18), 0, hit.focused() && !state.hasSelection() ? theme.focus() : 0);
+            painter.fill(new Rect(x, bounds.y() + 7, 1, Math.max(0, bounds.h() - 14)), 0, hit.focused() && !state.hasSelection() ? theme.focus() : 0);
         });
         return new Ui.TextEdit(changed, submitted);
     }

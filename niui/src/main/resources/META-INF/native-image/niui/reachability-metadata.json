@@ -1,6 +1,20 @@
 {
   "foreign": {
+    "upcalls": [
+      {
+        "returnType": "void",
+        "parameterTypes": ["void*", "void*", "void*"]
+      }
+    ],
     "downcalls": [
+      {
+        "returnType": "void*",
+        "parameterTypes": ["void*", "void*", "jlong"]
+      },
+      {
+        "returnType": "void*",
+        "parameterTypes": ["void*", "void*", "struct(jdouble,jdouble,jdouble,jdouble)", "jlong", "void*", "void*"]
+      },
       {
         "returnType": "void*",
         "parameterTypes": []

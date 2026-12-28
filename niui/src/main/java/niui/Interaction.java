@@ -32,7 +32,8 @@ final class Interaction {
     private Input input;
     private Scope scope;
     private int nextId;
-    private Id active, focus;
+    private Id active, focus, focusBeforePress;
+    private float pressX, pressY;
     private final Map<Object, Id> coveredFocus = new HashMap<>();
     private Object inputLayer, layer;
     private Rect clip;
@@ -56,6 +57,9 @@ final class Interaction {
         this.nextFocusOrder.clear();
         this.nextValueChanges.clear();
         if (input.pressed) {
+            this.pressX = input.mouseX;
+            this.pressY = input.mouseY;
+            this.focusBeforePress = this.focus;
             this.active = null;
             this.focus = null;
             this.keyboardFocus = false;
@@ -194,6 +198,8 @@ final class Interaction {
         return this.visibleBounds(bounds).contains(this.input.mouseX, this.input.mouseY);
     }
 
+    boolean containsPress(Rect bounds) { return bounds.contains(this.pressX, this.pressY); }
+
     /// Gives a subtree its own widget ID sequence. Sibling keys must be distinct and stable across frames.
     void key(Object key, Runnable body) {
         this.key(key, () -> {
@@ -230,9 +236,23 @@ final class Interaction {
     }
 
     Response hit(Rect r, boolean enabled, boolean activate) {
+        return this.hit(r, r, enabled, activate, true);
+    }
+
+    /// Reserves a control's identity when the layout has no room for it.
+    void skipHit() {
+        this.hit(new Rect(0, 0, 0, 0), false, false);
+    }
+
+    Response scrollbarHit(Rect viewport, Rect thumb, boolean draggable) {
+        return this.hit(viewport, draggable ? thumb : new Rect(0, 0, 0, 0), true, false, false);
+    }
+
+    private Response hit(Rect focusBounds, Rect pointerBounds, boolean enabled, boolean activate, boolean focusOnPress) {
         var id = new Id(this.scope, this.nextId++);
-        var target = this.visibleBounds(r);
-        var visible = target.w() > 0 && target.h() > 0;
+        var target = this.visibleBounds(pointerBounds);
+        var focusTarget = this.visibleBounds(focusBounds);
+        var visible = focusTarget.w() > 0 && focusTarget.h() > 0;
         if (!this.blocked()) this.nextFocusOrder.add(new FocusTarget(id, enabled && visible));
         if (!enabled || this.blocked()) return new Response(false, false, false, false, false, false, id);
         if (this.focusNext && visible) {
@@ -242,7 +262,7 @@ final class Interaction {
         var hover = visible && target.contains(this.input.mouseX, this.input.mouseY);
         if (hover && this.input.pressed) {
             this.active = id;
-            this.focus = id;
+            this.focus = focusOnPress ? id : this.focusBeforePress;
         }
         var captured = id.equals(this.active);
         var focused = visible && id.equals(this.focus);

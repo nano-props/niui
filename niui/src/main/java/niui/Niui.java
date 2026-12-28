@@ -7,16 +7,36 @@ import niui.mac.MacWindow;
 public final class Niui {
     private Niui() {}
 
+    /// Appearance of the native window and its material.
+    public enum Appearance {
+        /// Follow the system setting.
+        SYSTEM,
+        /// Use the light system appearance.
+        LIGHT,
+        /// Use the dark system appearance.
+        DARK
+    }
+
+    /// Controls how the content is framed by the native window.
+    public enum WindowStyle {
+        /// A standard title bar above the content.
+        TITLED,
+        /// Full-size content under the traffic lights, with a native material behind translucent pixels.
+        MATERIAL
+    }
+
     /// Initial and minimum content sizes are in logical pixels.
     /// @param title window title
     /// @param width initial width
     /// @param height initial height
     /// @param minWidth minimum width
     /// @param minHeight minimum height
-    public record WindowOptions(String title, int width, int height, int minWidth, int minHeight) {
+    /// @param style window framing and backdrop
+    public record WindowOptions(String title, int width, int height, int minWidth, int minHeight, WindowStyle style) {
         /// Requires positive initial sizes and nonnegative minimum sizes within those bounds.
         public WindowOptions {
             Objects.requireNonNull(title);
+            Objects.requireNonNull(style);
             if (width <= 0 || height <= 0 || minWidth < 0 || minHeight < 0 || minWidth > width || minHeight > height) {
                 throw new IllegalArgumentException("Invalid window content size");
             }

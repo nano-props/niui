@@ -3,14 +3,19 @@ package niui;
 import java.util.List;
 import niui.Interaction.Response;
 import niui.Layout.Rect;
+import niui.icons.Icon;
+import niui.icons.Icons;
 
 /// Built-in controls that use shared layout, interaction and painting.
 final class Controls {
     private static final Motion TAB_MOTION = new Motion(0.17, new Motion.CubicBezier(0.2, 0, 0.2, 1));
     private record SwitchMotion(Object id) {}
+    private record SwitchHover(Object id) {}
+    private record SwitchPress(Object id) {}
+    private record PopupHover(Object id) {}
     private record ButtonHover(Object id) {}
     private enum TabMotion { INDICATOR }
-    private enum OptionStyle { STANDARD, POPUP, TAB }
+    private enum OptionStyle { STANDARD, POPUP, TAB, SEGMENT }
     record Trigger(Rect bounds, boolean clicked) {}
 
     private final Layout layout;
@@ -26,15 +31,24 @@ final class Controls {
     }
 
     private void ring(Rect r, float radius, Response hit) {
-        var color = hit.showFocus() ? this.painter.theme().focus() : 0;
+        this.ring(r, radius, hit.showFocus());
+    }
+
+    private void ring(Rect r, float radius, boolean focused) {
+        var color = focused ? this.painter.theme().focus() : 0;
         this.painter.outline(r.inset(-2), radius + 2, 0, color, 2);
     }
 
-    boolean button(String label, ButtonVariant variant, boolean enabled) {
+    boolean button(String label, ButtonVariant variant, Icon icon, boolean enabled) {
         var theme = this.painter.theme();
         var m = this.painter.measure(label, 13, true);
-        var r = this.layout.place(m.width() + 32, 32);
-        var hit = this.interaction.hit(r, enabled, true);
+        var metrics = theme.metrics();
+        var iconSize = metrics.controlHeight() / 2;
+        var leading = icon == null ? 0 : iconSize + (label.isEmpty() ? 0 : metrics.spacing());
+        var width = Math.min(this.layout.availableWidth(), this.buttonWidth(label, icon, m.width()));
+        var padding = Math.min(metrics.spacing() * 2, Math.max(0, (width - leading - Math.min(m.width(), 12)) / 2));
+        var r = this.layout.place(width, metrics.controlHeight());
+        var hit = this.interaction.hit(r, enabled && width >= Math.min(16, iconSize), true);
         var hover = (float) this.animations.fade(new ButtonHover(hit.id()), hit.hover(), Motion.QUICK);
         var overlay = hit.held() ? theme.pressed() : opacity(theme.hover(), hover);
         var fill = !enabled ? theme.hover() : switch (variant) {
@@ -51,15 +65,35 @@ final class Controls {
             case LINK -> Tone.INFO.foreground(theme);
             default -> theme.text();
         };
-        this.ring(r, 6, hit);
-        this.painter.outline(r, 6, fill, border, 1);
-        this.painter.label(r, 0.5f, label, 13, true, text);
+        this.ring(r, metrics.controlRadius(), hit);
+        this.painter.outline(r, metrics.controlRadius(), fill, border, 1);
+        if (icon != null && width >= iconSize) {
+            var x = label.isEmpty() ? r.x() + (r.w() - iconSize) / 2 : r.x() + padding;
+            this.painter.icon(new Rect(x, r.y(), iconSize, r.h()), icon, text);
+        }
+        var labelWidth = Math.max(0, width - 2 * padding - leading);
+        this.painter.label(new Rect(r.x() + padding + leading, r.y(), labelWidth, r.h()), 0,
+                this.painter.fit(label, labelWidth, 13, true), 13, true, text);
         return hit.clicked();
+    }
+
+    float buttonWidth(String label, Icon icon) {
+        return this.buttonWidth(label, icon, this.painter.measure(label, 13, true).width());
+    }
+
+    private float buttonWidth(String label, Icon icon, float textWidth) {
+        var metrics = this.painter.theme().metrics();
+        if (label.isEmpty() && icon != null) return metrics.controlHeight();
+        return (float) Math.ceil(textWidth + 4 * metrics.spacing()
+                + (icon == null ? 0 : metrics.controlHeight() / 2 + metrics.spacing()));
     }
 
     boolean option(String label, boolean selected, float width, float alignment) {
         var m = this.painter.measure(label, 13, selected);
-        var r = this.layout.place(width > 0 ? width : m.width() + 22, 30);
+        var metrics = this.painter.theme().metrics();
+        var r = this.layout.place(Math.min(this.layout.availableWidth(),
+                        width > 0 ? width : m.width() + 2 * (metrics.spacing() + 3)),
+                metrics.controlHeight() - 2);
         return this.optionAt(r, label, selected, OptionStyle.STANDARD, alignment);
     }
 
@@ -68,75 +102,164 @@ final class Controls {
     }
 
     private boolean optionAt(Rect r, String label, boolean selected, OptionStyle style, float alignment) {
-        var theme = this.painter.theme();
         var hit = this.interaction.hit(r, r.w() > 0, true);
-        this.ring(r, 5, hit);
+        this.paintOption(r, label, selected, style, alignment, hit.hover(), hit.held(), hit.showFocus());
+        return hit.clicked();
+    }
+
+    private void paintOption(Rect r, String label, boolean selected, OptionStyle style, float alignment,
+            boolean hover, boolean held, boolean showFocus) {
+        var theme = this.painter.theme();
+        var radius = Math.min(theme.metrics().controlRadius(), r.h() / 2);
+        this.ring(r, radius, showFocus);
         var highlighted = switch (style) {
-            case STANDARD -> selected;
-            case POPUP -> hit.focused();
+            case STANDARD, SEGMENT -> selected;
+            case POPUP -> showFocus;
             case TAB -> false;
         };
-        var fill = highlighted ? theme.selection() : hit.held() ? theme.pressed() : hit.hover() ? theme.hover() : 0;
-        this.painter.fill(r, 5, fill);
-        var padding = Math.min(8, r.w() / 10);
+        var fill = highlighted ? style == OptionStyle.SEGMENT ? theme.surface() : theme.selection()
+                : held ? theme.pressed() : hover ? theme.hover() : 0;
+        var border = highlighted && style == OptionStyle.SEGMENT;
+        this.painter.outline(r, radius, fill, border ? theme.border() : 0, border ? 1 : 0);
+        var padding = Math.min(theme.metrics().spacing(), r.w() / 10);
         var textWidth = r.w() - 2 * padding;
-        this.painter.label(new Rect(r.x() + padding, r.y(), textWidth, r.h()),
-                alignment, this.painter.fit(label, textWidth, 13, selected), 13, selected, theme.text());
-        return hit.clicked();
+        var tail = style == OptionStyle.POPUP ? 18 : 0;
+        var available = Math.max(0, textWidth - tail);
+        this.painter.label(new Rect(r.x() + padding, r.y(), available, r.h()),
+                alignment, this.painter.fit(label, available, 13, selected), 13, selected, theme.text());
+        if (style == OptionStyle.POPUP && selected && r.w() >= 24) {
+            this.painter.icon(new Rect(r.x() + r.w() - padding - 14, r.y(), 14, r.h()), Icons.CHECK, theme.accent());
+        }
+    }
+
+    int segmented(int selected, List<String> labels) {
+        if (labels.isEmpty()) return -1;
+        var current = Math.clamp(selected, 0, labels.size() - 1);
+        var theme = this.painter.theme();
+        var metrics = theme.metrics();
+        var inset = metrics.spacing() * 0.375f;
+        var area = this.layout.place(this.layout.availableWidth(), metrics.controlHeight() + 2 * inset);
+        var content = area.inset(inset);
+        if (content.w() < labels.size()) {
+            this.interaction.skipHit();
+            return current;
+        }
+        this.painter.fill(area, metrics.controlRadius() + inset, theme.hover());
+        return this.optionGroup(content, current, labels, OptionStyle.SEGMENT);
     }
 
     int tabs(int selected, List<String> labels) {
         if (labels.isEmpty()) return -1;
         var current = Math.clamp(selected, 0, labels.size() - 1);
-        var area = this.layout.place(this.layout.availableWidth(), 32);
-        if (area.w() < labels.size()) return current;
         var theme = this.painter.theme();
-        var width = area.w() / labels.size();
-        var next = current;
-        for (var i = 0; i < labels.size(); i++) {
-            var bounds = new Rect(area.x() + i * width, area.y(), width, 29);
-            if (this.optionAt(bounds, labels.get(i), i == current, OptionStyle.TAB, 0.5f)) next = i;
+        var area = this.layout.place(this.layout.availableWidth(), theme.metrics().controlHeight());
+        if (area.w() < labels.size()) {
+            this.interaction.skipHit();
+            return current;
         }
-        this.painter.fill(new Rect(area.x(), area.y() + 31, area.w(), 1), 0, theme.border());
+        var width = area.w() / labels.size();
+        var next = this.optionGroup(new Rect(area.x(), area.y(), area.w(), area.h() - 3),
+                current, labels, OptionStyle.TAB);
+        this.painter.fill(new Rect(area.x(), area.y() + area.h() - 1, area.w(), 1), 0, theme.border());
         // Animate a normalized position so timing does not depend on window width.
         var fraction = labels.size() == 1 ? 0 : (double) current / (labels.size() - 1);
         var value = this.animations.animate(this.interaction.scopedKey(TabMotion.INDICATOR), fraction, TAB_MOTION);
         var x = area.x() + (float) value * (area.w() - width);
-        this.painter.fill(new Rect(x, area.y() + 30, width, 2), 1, theme.accent());
+        this.painter.fill(new Rect(x, area.y() + area.h() - 2, width, 2), 1, theme.accent());
         return next;
     }
 
-    void headerCell(String label, float width) {
-        var bounds = this.layout.place(width, 21);
-        this.painter.label(bounds, 0.5f, this.painter.fit(label, width, 11, true), 11, true, this.painter.theme().muted());
+    /// A choice strip has one Tab stop. Arrows select and wrap within it.
+    private int optionGroup(Rect area, int current, List<String> labels, OptionStyle style) {
+        var gap = style == OptionStyle.SEGMENT ? Math.min(4, area.w() / labels.size() / 3) : 0;
+        var width = (area.w() - gap * (labels.size() - 1)) / labels.size();
+        var hit = this.interaction.hit(area, true, false);
+        var input = this.interaction.input();
+        var next = current;
+        if (hit.focused() && input.key != null) {
+            next = switch (input.key) {
+                case LEFT -> Math.floorMod(current - 1, labels.size());
+                case RIGHT -> (current + 1) % labels.size();
+                case HOME -> 0;
+                case END -> labels.size() - 1;
+                default -> current;
+            };
+        }
+        for (var i = 0; i < labels.size(); i++) {
+            var bounds = new Rect(area.x() + i * (width + gap), area.y(), width, area.h());
+            var hover = hit.hover() && this.interaction.containsPointer(bounds);
+            var pressed = hit.captured() && this.interaction.containsPress(bounds);
+            if (hover && pressed && input.released) next = i;
+            this.paintOption(bounds, labels.get(i), i == current, style, 0.5f, hover,
+                    hover && pressed && input.down, hit.showFocus() && i == current);
+        }
+        return next;
     }
 
-    Trigger popupTrigger(String label, boolean enabled, float width) {
+    void headerCell(String label, float width, float height) {
+        var bounds = this.layout.place(Math.min(width, this.layout.availableWidth()), height);
+        this.painter.label(bounds, 0.5f, this.painter.fit(label, bounds.w(), 11, true), 11, true,
+                this.painter.theme().muted());
+    }
+
+    void breadcrumbSeparator() {
         var theme = this.painter.theme();
-        var bounds = this.layout.place(width, 32);
+        var bounds = this.layout.place(Math.min(16, this.layout.availableWidth()), theme.metrics().controlHeight());
+        this.painter.icon(bounds, Icons.CHEVRON_RIGHT, theme.muted());
+    }
+
+    void breadcrumbEnd(String label) {
+        var theme = this.painter.theme();
+        label = this.painter.fit(label, this.layout.availableWidth(), 13, true);
+        var bounds = this.layout.place(this.painter.measure(label, 13, true).width(), theme.metrics().controlHeight());
+        this.painter.label(bounds, 0, label, 13, true, theme.text());
+    }
+
+    Trigger popupTrigger(String label, boolean enabled, boolean open, float width) {
+        var theme = this.painter.theme();
+        var metrics = theme.metrics();
+        var bounds = this.layout.place(width, metrics.controlHeight());
         var hit = this.interaction.hit(bounds, enabled, true);
-        this.ring(bounds, 6, hit);
-        this.painter.outline(bounds, 6, enabled ? this.controlFill(hit) : theme.hover(), theme.border(), 1);
+        this.ring(bounds, metrics.controlRadius(), hit);
+        var hover = (float) this.animations.fade(new PopupHover(hit.id()), hit.hover(), Motion.FEEDBACK);
+        var fill = !enabled ? theme.hover() : hit.held() ? theme.pressed() : mix(theme.surface(), theme.hover(), hover);
+        this.painter.outline(bounds, metrics.controlRadius(), fill, open ? theme.focus() : theme.border(), 1);
         var text = new Rect(bounds.x() + 10, bounds.y(), Math.max(0, bounds.w() - 32), bounds.h());
         var display = this.painter.fit(label, text.w(), 13, false);
         this.painter.label(text, 0, display, 13, false, enabled ? theme.text() : theme.muted());
         if (bounds.w() >= 24) {
-            this.painter.label(new Rect(bounds.x() + bounds.w() - 24, bounds.y(), 24, bounds.h()),
-                    0.5f, "▾", 11, true, theme.muted());
+            this.painter.icon(new Rect(bounds.x() + bounds.w() - 22, bounds.y(), 14, bounds.h()),
+                    Icons.CHEVRON_DOWN, theme.muted());
         }
         return new Trigger(this.interaction.visibleBounds(bounds), hit.clicked());
     }
 
     /// A full-width option for navigation. Returns true when activated.
-    boolean navItem(String label, boolean selected) {
+    boolean navItem(String label, Icon icon, int iconColor, String detail, boolean selected) {
         var theme = this.painter.theme();
-        var r = this.layout.place(this.layout.availableWidth(), 34);
-        var hit = this.interaction.hit(r, true, true);
-        this.ring(r, 6, hit);
-        var fill = selected ? theme.selection() : hit.held() ? theme.pressed()
-                : hit.hover() ? theme.hover() : 0;
-        this.painter.fill(r, 6, fill);
-        this.painter.label(new Rect(r.x() + 11, r.y(), r.w() - 22, r.h()), 0, label, 13, selected, theme.text());
+        var metrics = theme.metrics();
+        var bounds = this.layout.place(this.layout.availableWidth(), metrics.rowHeight());
+        var hit = this.interaction.hit(bounds, bounds.w() > 0, true);
+        this.ring(bounds, metrics.controlRadius(), hit);
+        var fill = selected ? theme.selection() : hit.held() ? theme.pressed() : hit.hover() ? theme.hover() : 0;
+        this.painter.fill(bounds, metrics.controlRadius(), fill);
+        var padding = Math.min(metrics.spacing() + 3, bounds.w() / 4);
+        var iconSize = metrics.controlHeight() / 2;
+        var hasIcon = icon != null && bounds.w() >= iconSize + 2 * padding;
+        var leading = hasIcon ? padding + iconSize + metrics.spacing() : padding;
+        if (hasIcon) this.painter.icon(new Rect(bounds.x() + padding, bounds.y(), iconSize, bounds.h()), icon, iconColor);
+        detail = this.painter.fit(detail, Math.min(bounds.w() * 0.35f,
+                Math.max(0, bounds.w() - leading - padding)), 12, true);
+        var detailWidth = this.painter.measure(detail, 12, true).width();
+        var trailing = padding + (detail.isEmpty() ? 0 : detailWidth + metrics.spacing());
+        var labelWidth = Math.max(0, bounds.w() - leading - trailing);
+        this.painter.label(new Rect(bounds.x() + leading, bounds.y(), labelWidth, bounds.h()), 0,
+                this.painter.fit(label, labelWidth, 13, selected), 13, selected, theme.text());
+        if (!detail.isEmpty()) {
+            var detailBounds = new Rect(bounds.x() + bounds.w() - detailWidth - padding,
+                    bounds.y(), detailWidth, bounds.h());
+            this.painter.label(detailBounds, 1, detail, 12, true, theme.muted());
+        }
         return hit.clicked();
     }
 
@@ -153,29 +276,38 @@ final class Controls {
 
     /// Returns the new value.
     boolean checkbox(String label, boolean value) {
-        return this.choice(label, value, false);
+        return this.checkbox(label, value, 22);
+    }
+
+    boolean checkbox(String label, boolean value, float height) {
+        return this.choice(label, value, false, height);
     }
 
     /// Returns true when the option is selected. The app owns the value shared by a group.
     boolean radio(String label, boolean selected) {
-        return this.choice(label, selected, true);
+        return this.choice(label, selected, true, 22);
     }
 
-    private boolean choice(String label, boolean value, boolean radio) {
+    private boolean choice(String label, boolean value, boolean radio, float height) {
         var theme = this.painter.theme();
+        if (this.layout.availableWidth() < 16) {
+            this.interaction.skipHit();
+            return value;
+        }
+        label = this.painter.fit(label, Math.max(0, this.layout.availableWidth() - 24), 13, false);
         var m = this.painter.measure(label, 13, false);
-        var r = this.layout.place(24 + m.width(), 22);
+        var r = this.layout.place(Math.min(this.layout.availableWidth(), 24 + m.width()), height);
         var hit = this.interaction.hit(r, true, true);
         var on = radio ? hit.clicked() || value : hit.clicked() != value;
-        var box = new Rect(r.x(), r.y() + 3, 16, 16);
-        var radius = radio ? 8 : 4;
+        var box = new Rect(r.x(), r.y() + (height - 16) / 2, 16, 16);
+        var radius = radio ? 8 : theme.metrics().smallRadius();
         var fill = this.choiceFill(hit, on);
         this.ring(box, radius, hit);
         this.painter.outline(box, radius, fill, on ? fill : theme.border(), 1);
         if (radio) {
             this.painter.fill(box.inset(5), 3, on ? theme.onAccent() : 0);
         } else {
-            this.painter.label(box, 0.5f, "✓", 12, true, on ? theme.onAccent() : 0);
+            this.painter.icon(box.inset(2), Icons.CHECK, on ? theme.onAccent() : 0);
         }
         this.painter.label(new Rect(r.x() + 24, r.y(), m.width(), r.h()), 0, label, 13, false, theme.text());
         return on;
@@ -184,15 +316,23 @@ final class Controls {
     /// Returns the new on/off value.
     boolean toggleSwitch(String label, boolean value) {
         var theme = this.painter.theme();
+        if (this.layout.availableWidth() < 36) {
+            this.interaction.skipHit();
+            return value;
+        }
+        label = this.painter.fit(label, Math.max(0, this.layout.availableWidth() - 45), 13, false);
         var m = this.painter.measure(label, 13, false);
-        var r = this.layout.place(45 + m.width(), 24);
+        var r = this.layout.place(Math.min(this.layout.availableWidth(), 45 + m.width()), 24);
         var hit = this.interaction.hit(r, true, true);
         var on = hit.clicked() != value;
         var track = new Rect(r.x(), r.y() + 2, 36, 20);
         this.ring(track, 10, hit);
-        // The app adopts the click result during this pass. The next pass starts the motion.
-        var position = (float) this.animations.animate(new SwitchMotion(hit.id()), value ? 1 : 0, Motion.QUICK);
-        var fill = mix(theme.border(), this.choiceFill(hit, true), position);
+        var position = (float) this.animations.animate(new SwitchMotion(hit.id()), on ? 1 : 0, Motion.FEEDBACK);
+        var hover = (float) this.animations.fade(new SwitchHover(hit.id()), hit.hover(), Motion.FEEDBACK);
+        var press = (float) this.animations.fade(new SwitchPress(hit.id()), hit.held(), Motion.FEEDBACK);
+        var offFill = mix(mix(theme.border(), theme.muted(), 0.16f * hover), theme.muted(), 0.25f * press);
+        var onFill = mix(mix(theme.accent(), theme.accentHover(), hover), theme.accentPressed(), press);
+        var fill = mix(offFill, onFill, position);
         this.painter.fill(track, 10, fill);
         this.painter.fill(new Rect(track.x() + 2 + 16 * position, track.y() + 2, 16, 16), 8,
                 mix(theme.surface(), theme.onAccent(), position));
@@ -245,12 +385,12 @@ final class Controls {
         var high = Math.max(a, b);
         var bounds = this.layout.place(this.layout.availableWidth(), 24);
         var track = new Rect(bounds.x() + 8, bounds.y() + 9, Math.max(0, bounds.w() - 16), 6);
-        if (track.w() == 0) return new Ui.Range(low, high);
-
         var split = (float) (8 + track.w() * (low + high) / 2);
-        var lowHit = this.interaction.hit(new Rect(bounds.x(), bounds.y(), split, bounds.h()), true, false);
+        var enabled = track.w() > 0;
+        var lowHit = this.interaction.hit(new Rect(bounds.x(), bounds.y(), split, bounds.h()), enabled, false);
         var highHit = this.interaction.hit(new Rect(bounds.x() + split, bounds.y(),
-                bounds.w() - split, bounds.h()), true, false);
+                bounds.w() - split, bounds.h()), enabled, false);
+        if (!enabled) return new Ui.Range(low, high);
         low = this.sliderValue(track, lowHit, low, 0, high);
         high = this.sliderValue(track, highHit, high, low, 1);
 

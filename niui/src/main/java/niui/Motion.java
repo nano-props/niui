@@ -7,6 +7,7 @@ import java.util.Objects;
 /// @param easing curve mapping elapsed time to progress
 public record Motion(double seconds, Curve easing) {
     public static final Motion QUICK = new Motion(0.16, Easing.EASE_OUT);
+    static final Motion FEEDBACK = new Motion(0.12, Easing.EASE_OUT);
 
     /// Validates the duration and requires a curve.
     public Motion {

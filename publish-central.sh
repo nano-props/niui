@@ -16,10 +16,10 @@ if [[ -n "$gpg_key_fingerprint" ]]; then
     signing_args+=("-Psigning.gnupg.keyName=$gpg_key_fingerprint")
 fi
 
-./gradlew :niui:clean :niui:check :niui:centralBundle \
+./gradlew clean :niui:check :niui-icons:check centralBundle \
     --no-configuration-cache "${signing_args[@]}"
 
-bundles=(niui/build/distributions/niui-*-central.zip)
+bundles=(build/distributions/niui-*-central.zip)
 if [[ ${#bundles[@]} -ne 1 || ! -f "${bundles[0]}" ]]; then
     printf 'Expected one Maven Central bundle.\n' >&2
     exit 1

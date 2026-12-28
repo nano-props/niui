@@ -24,13 +24,13 @@ public final class SettingsApp implements App {
     private boolean notifications = true;
 
     public static void main(String[] args) {
-        var window = new Niui.WindowOptions("设置", 480, 320, 400, 280);
+        var window = new Niui.WindowOptions("设置", 480, 320, 400, 280, Niui.WindowStyle.TITLED);
         Niui.run(window, new SettingsApp());
     }
 
     @Override
     public void ui(Ui ui) {
-        ui.card(380, () -> {
+        ui.container(380, ui.theme().card(), () -> {
             ui.heading("工作区设置");
             var edit = ui.textInput(this.name, "工作区名称");
             this.notifications = ui.checkbox("启用通知", this.notifications);
@@ -46,6 +46,10 @@ public final class SettingsApp implements App {
 ```
 
 `WindowOptions` 的四个数字依次是内容区的初始宽、高和最小宽、高，单位为逻辑像素。清空名称后，按钮会禁用。输入名称后，按回车或点击「应用」都会显示提示。示例只在内存中保存设置。
+
+使用 `Niui.WindowStyle.MATERIAL` 时，内容延伸到标题栏下方，画布背后显示 macOS 原生材质。布局时为左上角的窗口按钮留出空间。用 `ui.darkAppearance()` 读取系统外观，并将主题背景的 alpha 设为小于 255 的值，即可露出材质。用 `ui.container` 在窗口内布置独立的内容面板。
+
+用 `ContainerStyle.row()` 或 `ContainerStyle.column()` 复用内边距、间距和外观。容器可随内容确定高度，也可使用固定高度。`Theme.Metrics` 管理共享控件尺寸。`niui.icons.Icons` 可用于独立图标，也可放在按钮、输入框和导航项的起始位置。
 
 ## 在多次构建之间保留状态
 
@@ -76,6 +80,8 @@ private void showFormat(Ui ui) {
 
 用 `card` 将相关控件放在一起，用 `row` 横排、`column` 竖排。例如，下面的两列布局展示了如何为输入框添加标签。左列宽 100，列间距 12，右列使用剩余宽度。
 
+帮助文字和日志可以用 `paragraph(text, size, color)` 按当前列宽换行。
+
 ```java
 ui.row(12, () -> {
     ui.column(100, 8, () -> ui.caption("名称"));
@@ -95,6 +101,10 @@ if (ui.add(applyButton)) {
 同一组内的控件默认按声明顺序识别。组的位置会变化时，用 `ui.key(item.id(), () -> …)` 包住该组，并确保同级键唯一，让焦点和动画跟随对应的数据。
 
 ## 滚动与长列表
+
+内容溢出时，默认在鼠标悬浮或滚动期间显示半透明滚动条。滚动条覆盖在内容上，靠近边缘时加宽，指针离开后延时淡出。`scroll` 和 `virtualList` 都可通过 `ScrollOptions` 配置显示时机，也可以为靠边的控件预留滚动条空间。
+
+[CPUI 组件对比](../cpui-components.md)记录了当前实现和仍有差异的功能。
 
 普通表单可用 `ui.scroll(state, height, content)` 限制可见高度。对于固定行高的大量数据，用 `virtualList` 只构建可见行。下面的列表有 20,000 行，可见区域高 180，每行高 36。
 
