@@ -6,6 +6,12 @@ niui 是一个即时模式 Java UI 库。根据应用状态描述界面，由 ni
 
 ## 用法
 
+添加 Gradle 依赖，并将 `VERSION` 替换为 [Maven Central](https://central.sonatype.com/artifact/io.github.cbdyzj/niui) 上的版本。
+
+```kotlin
+implementation("io.github.cbdyzj:niui:VERSION")
+```
+
 ```java
 import niui.*;
 

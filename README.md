@@ -7,6 +7,12 @@ Describe your interface using app state. niui handles layout, input, and CPU ren
 
 ## Usage
 
+Add the Gradle dependency and replace `VERSION` with a release from [Maven Central](https://central.sonatype.com/artifact/io.github.cbdyzj/niui).
+
+```kotlin
+implementation("io.github.cbdyzj:niui:VERSION")
+```
+
 ```java
 import niui.*;
 

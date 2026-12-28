@@ -4,7 +4,7 @@ plugins {
     signing
 }
 
-group = "io.github.nano-props"
+group = "io.github.cbdyzj"
 version = "0.0.1"
 
 java {
@@ -32,6 +32,8 @@ tasks.withType<Jar>().configureEach {
     from(rootProject.file("licenses/cpui")) { into("META-INF/licenses/cpui") }
 }
 
+val stagingDirectory = layout.buildDirectory.dir("staging")
+
 publishing {
     publications {
         create<MavenPublication>("niui") {
@@ -48,9 +50,9 @@ publishing {
                 }
                 developers {
                     developer {
-                        id = "nano-props"
-                        name = "nano-props"
-                        url = "https://github.com/nano-props"
+                        id = "cbdyzj"
+                        name = "cbdyzj"
+                        url = "https://github.com/cbdyzj"
                     }
                 }
                 scm {
@@ -63,8 +65,7 @@ publishing {
     }
     repositories {
         maven {
-            name = "staging"
-            url = layout.buildDirectory.dir("staging").get().asFile.toURI()
+            url = uri(stagingDirectory)
         }
     }
 }
@@ -74,7 +75,7 @@ signing {
     sign(publishing.publications["niui"])
 }
 
-val publishToStaging = tasks.named("publishNiuiPublicationToStagingRepository")
+val publishToStaging = tasks.named("publishNiuiPublicationToMavenRepository")
 
 tasks.withType<Sign>().configureEach {
     onlyIf { gradle.taskGraph.hasTask(publishToStaging.get()) }
@@ -82,7 +83,7 @@ tasks.withType<Sign>().configureEach {
 
 tasks.register<Zip>("centralBundle") {
     dependsOn(publishToStaging)
-    from(layout.buildDirectory.dir("staging")) {
+    from(stagingDirectory) {
         include("${project.group.toString().replace('.', '/')}/${project.name}/${project.version}/**")
     }
     archiveFileName = "niui-${project.version}-central.zip"

@@ -2,6 +2,16 @@
 
 [English](../usage.md)
 
+## 添加 Gradle 依赖
+
+在 Gradle 仓库配置中启用 `mavenCentral()`，并将 `VERSION` 替换为 [Maven Central](https://central.sonatype.com/artifact/io.github.cbdyzj/niui) 上的版本。
+
+```kotlin
+dependencies {
+    implementation("io.github.cbdyzj:niui:VERSION")
+}
+```
+
 ## 编写设置窗口
 
 在 `App.ui` 中根据当前状态描述界面。下面的设置窗口用文本框编辑工作区名称，用复选框控制通知，并支持按回车或点击按钮提交。

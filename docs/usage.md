@@ -2,6 +2,16 @@
 
 [简体中文](zh-CN/usage.md)
 
+## Add the Gradle dependency
+
+Use `mavenCentral()` in your Gradle repositories and replace `VERSION` with a release from [Maven Central](https://central.sonatype.com/artifact/io.github.cbdyzj/niui).
+
+```kotlin
+dependencies {
+    implementation("io.github.cbdyzj:niui:VERSION")
+}
+```
+
 ## Create a settings window
 
 In `App.ui`, describe the interface from the current app state. This settings
