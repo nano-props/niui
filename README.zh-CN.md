@@ -47,3 +47,19 @@ niui 目前支持 macOS（搭载 Apple 芯片的 Mac）。未来会考虑扩展�
 - [性能实测](docs/zh-CN/measurements.md) · 计数器对比与组件面板基线
 
 niui 参考了 Rust 界面框架 [CPUI](https://github.com/DEEIX-AI/cpui)。详见 [CPUI 声明](licenses/cpui/NOTICE)。
+
+## 本地安装与发布
+
+使用 JDK 25 运行 `./gradlew :niui:publishToMavenLocal`。在使用方的 Gradle 项目中添加
+`mavenLocal()` 仓库和 `implementation("io.github.nano-props:niui:0.0.1")` 依赖。
+组件面板可用 `./gradlew :gallery:run` 运行，发布的 JAR 不包含面板代码。
+
+发布到 Maven Central 前，先在 [Central Portal](https://central.sonatype.org/register/namespace/)
+验证 `io.github.nano-props` 命名空间，配置 GPG 签名密钥并公开公钥。
+在 Apple silicon Mac 上运行 `./gradlew :niui:clean :niui:check :niui:centralBundle`。
+确认测试通过后，将 `niui/build/distributions/niui-0.0.1-central.zip`
+[上传到 Central Portal](https://central.sonatype.org/publish/publish-portal-upload/)，通过校验后手动发布。
+
+## 许可证
+
+niui 使用 [Apache License 2.0](LICENSE)。CPUI 的许可和声明见 [licenses/cpui](licenses/cpui)。

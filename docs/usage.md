@@ -115,4 +115,4 @@ this.level = ui.slider(this.level);
 ui.progress(ui.animate("level", this.level, Motion.QUICK));
 ```
 
-Find more examples in the [component gallery](../src/main/java/niui/gallery/ComponentGallery.java).
+Find more examples in the [component gallery](../gallery/src/main/java/niui/gallery/ComponentGallery.java).

@@ -100,4 +100,4 @@ this.level = ui.slider(this.level);
 ui.progress(ui.animate("level", this.level, Motion.QUICK));
 ```
 
-更多示例见[组件面板源码](../../src/main/java/niui/gallery/ComponentGallery.java)。
+更多示例见[组件面板源码](../../gallery/src/main/java/niui/gallery/ComponentGallery.java)。
