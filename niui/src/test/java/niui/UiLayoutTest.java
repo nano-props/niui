@@ -11,6 +11,21 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 final class UiLayoutTest extends UiTestSupport {
+    @Test
+    void imagesFitTheirSlotWithoutChangingTheLayoutOfFollowingWidgets() {
+        var pixels = new int[] {0xFFFF0000, 0x8000FF00};
+        var bitmap = Bitmap.fromArgb(2, 1, pixels);
+        pixels[0] = 0;
+        assertEquals(0xFFFF0000, bitmap.premultipliedArgb(0, 0));
+        assertEquals(0x80008000, bitmap.premultipliedArgb(1, 0));
+        this.frame(ui -> ui.row(0, () -> {
+            ui.image(bitmap, 32, 40);
+            ui.text("Caption");
+        }));
+        assertEquals(new Cmd.Image(0, 12, 32, 16, bitmap, 1), this.ui.commands().getFirst());
+        assertEquals(32, this.ui.commands().getLast().x());
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"switch", "checkbox", "radio"})
     void narrowingAControlDoesNotTransferKeyboardActivation(String control) {

@@ -9,6 +9,14 @@
     "downcalls": [
       {
         "returnType": "void*",
+        "parameterTypes": ["void*", "void*", "jbyte", "jint"]
+      },
+      {
+        "returnType": "void",
+        "parameterTypes": ["void*", "struct(jdouble,jdouble,jdouble,jdouble)", "void*"]
+      },
+      {
+        "returnType": "void*",
         "parameterTypes": ["void*", "void*", "jlong"]
       },
       {

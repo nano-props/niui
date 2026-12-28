@@ -48,12 +48,20 @@ final class Sym {
     static final MemorySegment CGContextSaveGState = fn("CGContextSaveGState");
     static final MemorySegment CGContextRestoreGState = fn("CGContextRestoreGState");
     static final MemorySegment CGContextClipToRect = fn("CGContextClipToRect");
+    static final MemorySegment CGContextDrawImage = fn("CGContextDrawImage");
     static final MemorySegment CGContextScaleCTM = fn("CGContextScaleCTM");
     static final MemorySegment CGContextSetRGBFillColor = fn("CGContextSetRGBFillColor");
     static final MemorySegment CGContextSetTextPosition = fn("CGContextSetTextPosition");
     static final MemorySegment kCGColorSpaceSRGB = global("kCGColorSpaceSRGB");
+    static final MemorySegment CGDataProviderCreateWithCFData = fn("CGDataProviderCreateWithCFData");
+    static final MemorySegment CGDataProviderRelease = fn("CGDataProviderRelease");
+    static final MemorySegment CGImageCreateWithPNGDataProvider = fn("CGImageCreateWithPNGDataProvider");
+    static final MemorySegment CGImageGetWidth = fn("CGImageGetWidth");
+    static final MemorySegment CGImageGetHeight = fn("CGImageGetHeight");
+    static final MemorySegment CGImageRelease = fn("CGImageRelease");
 
     static final MemorySegment CFRelease = fn("CFRelease");
+    static final MemorySegment CFDataCreate = fn("CFDataCreate");
     static final MemorySegment CFStringCreateWithBytes = fn("CFStringCreateWithBytes");
     static final MemorySegment CFDictionaryCreate = fn("CFDictionaryCreate");
     static final MemorySegment CFNumberCreate = fn("CFNumberCreate");

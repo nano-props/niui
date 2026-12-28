@@ -399,6 +399,25 @@ public final class Ui {
     /// @param s text to display
     public void text(String s) { this.text(s, 13, false, this.theme().muted(), false); }
 
+    /// Draws a bitmap at its natural size, one logical pixel per image pixel.
+    /// @param bitmap image retained across frames
+    public void image(Bitmap bitmap) {
+        var width = Math.min(bitmap.width(), this.availableWidth());
+        this.image(bitmap, width, width * (bitmap.height() / (float) bitmap.width()));
+    }
+
+    /// Draws a bitmap centered inside a slot, preserving its aspect ratio.
+    /// @param bitmap image retained across frames
+    /// @param width requested slot width, limited to the available width
+    /// @param height slot height in logical pixels
+    public void image(Bitmap bitmap, float width, float height) {
+        Objects.requireNonNull(bitmap);
+        if (!Float.isFinite(width) || !Float.isFinite(height) || width < 0 || height < 0) {
+            throw new IllegalArgumentException("Invalid image dimensions");
+        }
+        this.painter.image(this.layout.place(Math.min(width, this.availableWidth()), height), bitmap);
+    }
+
     /// Draws an icon in a square in the current layout.
     /// @param icon geometry on the icon grid
     /// @param size side length in logical pixels

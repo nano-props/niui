@@ -129,6 +129,8 @@ final class Painter {
                 new Cmd.Text(x, y, w, h, s, size, bold, alpha(color, opacity), baseline, live);
             case Cmd.Glyph(var x, var y, var size, var icon, var color, var turns) ->
                 new Cmd.Glyph(x, y, size, icon, alpha(color, opacity), turns);
+            case Cmd.Image(var x, var y, var w, var h, var bitmap, var alpha) ->
+                new Cmd.Image(x, y, w, h, bitmap, alpha * opacity);
             case Cmd.Clipped(var x, var y, var w, var h, var content) ->
                 new Cmd.Clipped(x, y, w, h, fade(content, opacity));
         };
@@ -151,6 +153,15 @@ final class Painter {
 
     void icon(Rect r, Icon icon, int color) {
         this.icon(r, icon, color, 0);
+    }
+
+    void image(Rect bounds, Bitmap bitmap) {
+        if (bounds.w() == 0 || bounds.h() == 0) return;
+        var scale = Math.min(bounds.w() / bitmap.width(), bounds.h() / bitmap.height());
+        var width = bitmap.width() * scale;
+        var height = bitmap.height() * scale;
+        this.commands.add(new Cmd.Image(bounds.x() + (bounds.w() - width) / 2,
+                bounds.y() + (bounds.h() - height) / 2, width, height, bitmap, 1));
     }
 
     void icon(Rect r, Icon icon, int color, double turns) {

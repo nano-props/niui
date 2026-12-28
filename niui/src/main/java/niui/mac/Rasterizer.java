@@ -8,6 +8,7 @@ final class Rasterizer {
     private final MacText text;
     private final Surface.Clip viewport;
     private final double scale;
+    private final ImageRaster images = new ImageRaster();
 
     Rasterizer(MacText text, int width, int height, double scale) {
         this.text = text;
@@ -33,6 +34,7 @@ final class Rasterizer {
                         if (color != 0) surface.text(this.text.line(s, size, bold), x, baseline, color, drawClip);
                     }
                     case Cmd.Glyph icon -> surface.icon(icon, drawClip);
+                    case Cmd.Image image -> surface.image(image, drawClip, this.images);
                     case Cmd.Clipped _ -> throw new AssertionError("Unresolved drawing clip");
                 }
             }

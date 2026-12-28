@@ -248,6 +248,12 @@ final class Mac {
         try { Fn.V_PDDDD.invokeExact(fn, a, x, y, z, w); } catch (Throwable t) { throw fail(t); }
     }
 
+    static void drawImage(MemorySegment ctx, double width, double height, MemorySegment image) {
+        try (var a = Arena.ofConfined()) {
+            Fn.V_P_RECT_P.invokeExact(Sym.CGContextDrawImage, ctx, doubles(a, 0, 0, width, height), image);
+        } catch (Throwable t) { throw fail(t); }
+    }
+
     static void clipToRect(MemorySegment ctx, double x, double y, double w, double h) {
         try (var a = Arena.ofConfined()) {
             Fn.V_P_RECT.invokeExact(Sym.CGContextClipToRect, ctx, doubles(a, x, y, w, h));

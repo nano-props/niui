@@ -110,6 +110,11 @@ ui.row(12, () -> {
 Use `paragraph(text, size, color)` for text that should wrap to the current
 column width, such as help text or logs.
 
+Load a PNG once with `Bitmap.fromPng(input)` and keep the bitmap in app state.
+Draw it with `ui.image(bitmap, 36, 36)` to center it in a 36 × 36 slot.
+`ui.image(bitmap)` uses the natural size, limited by the available width.
+Both forms preserve the aspect ratio and transparency.
+
 Wrap repeated controls in a `Widget<R>` and read the result with `ui.add`.
 This widget reports whether the user activated Apply:
 

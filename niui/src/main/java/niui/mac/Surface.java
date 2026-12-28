@@ -110,6 +110,25 @@ final class Surface {
         }
     }
 
+    void image(Cmd.Image image, Clip clip, ImageRaster raster) {
+        var bounds = new Clip((int) Math.round(image.x() * this.scale), (int) Math.round(image.y() * this.scale),
+                (int) Math.round((image.x() + image.w()) * this.scale),
+                (int) Math.round((image.y() + image.h()) * this.scale));
+        var visible = bounds.intersect(clip);
+        var opacity = alpha(coverage(image.opacity()));
+        if (opacity == 0 || visible.isEmpty()) return;
+        var sample = raster.pixels(image.bitmap(), bounds.width(), bounds.height());
+        for (var y = visible.y0(); y < visible.y1(); y++) {
+            for (var x = visible.x0(); x < visible.x1(); x++) {
+                var color = sample.applyAsInt(x - bounds.x0(), y - bounds.y0());
+                var a = div255((color >>> 24) * opacity + 127);
+                if (a == 0) continue;
+                this.sourceOver(y * this.stride + x, a, (color >>> 16 & 255) * opacity,
+                        (color >>> 8 & 255) * opacity, (color & 255) * opacity);
+            }
+        }
+    }
+
     /// An antialiased rounded rectangle, with an optional border inside its edge.
     ///
     /// Each row has a middle span of constant coverage: copied if opaque, blended otherwise. Only
@@ -174,17 +193,21 @@ final class Surface {
 
     private MemorySegment context() {
         if (this.ctx != null) return this.ctx;
-        try {
-            this.ctx = (MemorySegment) Fn.P_PJJJJPI.invokeExact(Sym.CGBitmapContextCreate, this.px,
-                    (long) this.width, (long) this.height,
-                    8L, this.stride * 4L, SRGB, PREMULTIPLIED_FIRST | BYTE_ORDER_32_LITTLE);
-        } catch (Throwable t) { throw fail(t); }
-        if (this.ctx.equals(NULL)) {
-            throw new IllegalStateException("CGBitmapContextCreate failed for " + this.width + "x" + this.height);
-        }
+        this.ctx = createContext(this.px, this.width, this.height, this.stride);
         // CoreGraphics draws in logical pixels, y up.
         Mac.run(Sym.CGContextScaleCTM, this.ctx, this.scale, this.scale);
         return this.ctx;
+    }
+
+    static MemorySegment createContext(MemorySegment pixels, int width, int height, int stride) {
+        try {
+            var context = (MemorySegment) Fn.P_PJJJJPI.invokeExact(Sym.CGBitmapContextCreate, pixels,
+                    (long) width, (long) height, 8L, stride * 4L, SRGB, PREMULTIPLIED_FIRST | BYTE_ORDER_32_LITTLE);
+            if (context.equals(NULL)) {
+                throw new IllegalStateException("CGBitmapContextCreate failed for " + width + "x" + height);
+            }
+            return context;
+        } catch (Throwable t) { throw fail(t); }
     }
 
     /// Clamps to `[0, 1]`. Cheaper than `Math.clamp` in the native image, which checks its bounds.

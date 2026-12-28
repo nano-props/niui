@@ -73,9 +73,12 @@ final class Fn {
     static final MethodHandle P_PPJPPB = of(ADDRESS, ADDRESS, ADDRESS, JAVA_LONG, ADDRESS, ADDRESS, JAVA_BYTE);
 
     // CoreGraphics, CoreText, CoreFoundation
+    /// `CGImageCreateWithPNGDataProvider`.
+    static final MethodHandle P_PPBI = of(ADDRESS, ADDRESS, ADDRESS, JAVA_BYTE, JAVA_INT);
     /// `CGBitmapContextCreate`.
     static final MethodHandle P_PJJJJPI = of(ADDRESS, ADDRESS, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, ADDRESS, JAVA_INT);
     static final MethodHandle V_P_RECT = of(null, ADDRESS, RECT);
+    static final MethodHandle V_P_RECT_P = of(null, ADDRESS, RECT, ADDRESS);
     static final MethodHandle V_PDD = of(null, ADDRESS, JAVA_DOUBLE, JAVA_DOUBLE);
     static final MethodHandle V_PDDDD = of(null, ADDRESS, JAVA_DOUBLE, JAVA_DOUBLE, JAVA_DOUBLE, JAVA_DOUBLE);
     /// `CFStringCreateWithBytes`.

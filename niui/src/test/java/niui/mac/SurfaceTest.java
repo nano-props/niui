@@ -2,13 +2,35 @@ package niui.mac;
 
 import static java.lang.foreign.ValueLayout.JAVA_INT;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.foreign.Arena;
+import java.util.List;
+import niui.Bitmap;
 import niui.Cmd;
 import niui.icons.Icons;
 import org.junit.jupiter.api.Test;
 
 final class SurfaceTest {
+    @Test
+    void shrinksAndClipsImagesWithPremultipliedAlpha() {
+        try (var arena = Arena.ofConfined()) {
+            var pixels = arena.allocate(JAVA_INT, 2);
+            var surface = new Surface(pixels, 2, 1, 2, 1);
+            var raster = new Rasterizer(null, 2, 1, 1);
+            var bitmap = Bitmap.fromArgb(4, 2, new int[] {
+                    0xFFFF0000, 0x0000FF00, 0xFF00FF00, 0xFF00FF00,
+                    0xFFFF0000, 0x0000FF00, 0xFF00FF00, 0xFF00FF00});
+            var image = new Cmd.Clipped(0, 0, 1, 1, new Cmd.Image(0, 0, 2, 1, bitmap, 0.5));
+            raster.draw(List.of(image), surface, Region.of(surface.all()), 0xFF0000FF, 0);
+            assertEquals(0xFF4000BF, pixels.getAtIndex(JAVA_INT, 0));
+            assertEquals(0xFF0000FF, pixels.getAtIndex(JAVA_INT, 1));
+            assertTrue(raster.damage(List.of(image), List.of(image)).isEmpty());
+            assertFalse(raster.damage(List.of(image), List.of(new Cmd.Image(0, 0, 2, 1, bitmap, 1))).isEmpty());
+        }
+    }
+
     @Test
     void iconRespectsScaleClipAndStrokeOpacity() {
         try (var arena = Arena.ofConfined()) {

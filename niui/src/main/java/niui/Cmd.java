@@ -51,6 +51,15 @@ public sealed interface Cmd {
         @Override public float h() { return this.size; }
     }
 
+    /// A bitmap fitted to its destination bounds.
+    /// @param x left edge
+    /// @param y top edge
+    /// @param w width in logical pixels
+    /// @param h height in logical pixels
+    /// @param bitmap image to draw
+    /// @param opacity multiplier for the bitmap's alpha, from 0 to 1
+    record Image(float x, float y, float w, float h, Bitmap bitmap, double opacity) implements Cmd {}
+
     /// Clips a command to a rectangle in logical pixels.
     /// @param x left edge
     /// @param y top edge
