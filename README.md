@@ -55,18 +55,6 @@ GraalVM Native Image.
 niui draws on [CPUI](https://github.com/DEEIX-AI/cpui), a Rust UI framework.
 See the [CPUI notices](licenses/cpui/NOTICE).
 
-## Local installation and publishing
-
-Run `./gradlew :niui:publishToMavenLocal` with JDK 25. In the consuming Gradle project,
-add `mavenLocal()` to the repositories and `implementation("io.github.nano-props:niui:0.0.1")`
-to the dependencies. The gallery runs with `./gradlew :gallery:run` and stays out of the published JAR.
-
-Before releasing to Maven Central, [verify the namespace](https://central.sonatype.org/register/namespace/)
-`io.github.nano-props`, configure a GPG signing key and publish its public key.
-Run `./gradlew :niui:clean :niui:check :niui:centralBundle` on an Apple silicon Mac. Once tests pass,
-[upload the bundle](https://central.sonatype.org/publish/publish-portal-upload/)
-from `niui/build/distributions/niui-0.0.1-central.zip` and publish it after validation.
-
 ## License
 
 niui uses the [Apache License 2.0](LICENSE). See [licenses/cpui](licenses/cpui) for CPUI notices.
