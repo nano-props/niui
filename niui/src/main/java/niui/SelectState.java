@@ -10,12 +10,17 @@ public final class SelectState {
     private ChoiceList.Matches matches;
     final TextFieldState filter = new TextFieldState("");
 
+    /// Creates a selection for a choice control.
+    /// @param index zero-based choice index, or `-1` for no selection
     public SelectState(int index) {
         this.index = index;
     }
 
+    /// {@return the zero-based choice index, or `-1` for no selection}
     public int index() { return this.index; }
 
+    /// Changes the selection.
+    /// @param index zero-based choice index, or `-1` for no selection
     public void index(int index) { this.index = index; }
 
     ChoiceList.Matches matches(ChoiceList choices) {

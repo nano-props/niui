@@ -1,9 +1,12 @@
 package niui;
 
 /// A damped spring with its natural frequency in radians per second.
+/// @param frequency positive natural angular frequency
+/// @param damping positive damping ratio, with 1 giving critical damping
 public record Spring(double frequency, double damping) {
     public static final Spring DEFAULT = new Spring(25, 1);
 
+    /// Requires both parameters to be positive and finite.
     public Spring {
         if (!Double.isFinite(frequency) || frequency <= 0 || !Double.isFinite(damping) || damping <= 0) {
             throw new IllegalArgumentException("Spring frequency and damping must be positive and finite");

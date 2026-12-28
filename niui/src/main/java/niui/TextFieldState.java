@@ -11,12 +11,17 @@ public final class TextFieldState {
     private TextCarets visualCarets;
     float offset;
 
+    /// Places the caret at the end of the initial value.
+    /// @param text initial text with line breaks removed on input
     public TextFieldState(String text) {
         this.text(text);
     }
 
+    /// {@return the current single-line value}
     public String text() { return this.text; }
 
+    /// Removes CR and LF, clears the selection and moves the caret to the end.
+    /// @param text replacement text
     public void text(String text) {
         this.text = Objects.requireNonNull(text).replace("\r", "").replace("\n", "");
         this.setCaret(this.text.length());

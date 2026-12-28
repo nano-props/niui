@@ -3,20 +3,35 @@ package niui;
 import java.util.Objects;
 
 /// Timing for a transition across one unit. A duration of zero applies its target immediately.
+/// @param seconds finite, nonnegative duration in seconds
+/// @param easing curve mapping elapsed time to progress
 public record Motion(double seconds, Curve easing) {
     public static final Motion QUICK = new Motion(0.16, Easing.EASE_OUT);
 
+    /// Validates the duration and requires a curve.
     public Motion {
         if (!Double.isFinite(seconds) || seconds < 0) throw new IllegalArgumentException("Invalid duration");
         Objects.requireNonNull(easing);
     }
 
+    /// Maps normalized time to the fraction of a transition completed.
     public sealed interface Curve permits Easing, CubicBezier {
+        /// Evaluates the curve.
+        /// @param progress elapsed fraction, clamped to the unit interval
+        /// @return the interpolated fraction, which may overshoot
         double sample(double progress);
     }
 
+    /// Built-in timing curves.
     public enum Easing implements Curve {
-        LINEAR, EASE_IN, EASE_OUT, EASE_IN_OUT;
+        /// Constant speed.
+        LINEAR,
+        /// Quadratic acceleration.
+        EASE_IN,
+        /// Quadratic deceleration.
+        EASE_OUT,
+        /// Quadratic acceleration followed by deceleration.
+        EASE_IN_OUT;
 
         public double sample(double progress) {
             var t = Math.clamp(progress, 0, 1);
@@ -31,7 +46,12 @@ public record Motion(double seconds, Curve easing) {
     }
 
     /// A cubic Bézier in time/value coordinates. The value may overshoot.
+    /// @param x1 first control point time
+    /// @param y1 first control point value
+    /// @param x2 second control point time
+    /// @param y2 second control point value
     public record CubicBezier(double x1, double y1, double x2, double y2) implements Curve {
+        /// Requires finite coordinates and clamps both time coordinates to the unit interval.
         public CubicBezier {
             if (!Double.isFinite(x1) || !Double.isFinite(x2) || !Double.isFinite(y1) || !Double.isFinite(y2)) {
                 throw new IllegalArgumentException("Invalid curve control point");

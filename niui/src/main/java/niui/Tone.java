@@ -2,7 +2,16 @@ package niui;
 
 /// Semantic color for feedback and status.
 public enum Tone {
-    NEUTRAL, INFO, SUCCESS, WARNING, DANGER;
+    /// General status.
+    NEUTRAL,
+    /// Informational message.
+    INFO,
+    /// Successful completion.
+    SUCCESS,
+    /// A condition needing attention.
+    WARNING,
+    /// An error or destructive action.
+    DANGER;
 
     int foreground(Theme theme) {
         var dark = (theme.background() >> 16 & 255) < 128;

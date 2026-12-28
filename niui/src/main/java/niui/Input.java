@@ -2,11 +2,51 @@ package niui;
 
 /// Input for one frame. Pointer coordinates are logical pixels from the top left of the content.
 public final class Input {
-    public enum Key { TAB, SPACE, ENTER, ESCAPE, LEFT, RIGHT, UP, DOWN, HOME, END, BACKSPACE, DELETE, SELECT_ALL, COPY, CUT, PASTE }
+    /// Navigation keys and editing commands delivered separately from typed text.
+    public enum Key {
+        /// Tab, with Shift for reverse traversal.
+        TAB,
+        /// Space bar.
+        SPACE,
+        /// Enter or Return.
+        ENTER,
+        /// Escape.
+        ESCAPE,
+        /// Left arrow.
+        LEFT,
+        /// Right arrow.
+        RIGHT,
+        /// Up arrow.
+        UP,
+        /// Down arrow.
+        DOWN,
+        /// Home.
+        HOME,
+        /// End.
+        END,
+        /// Delete backward.
+        BACKSPACE,
+        /// Delete forward.
+        DELETE,
+        /// Select all text.
+        SELECT_ALL,
+        /// Copy the selection.
+        COPY,
+        /// Cut the selection.
+        CUT,
+        /// Paste clipboard text.
+        PASTE
+    }
 
+    /// Creates an idle frame with the pointer outside the content.
+    public Input() {}
+
+    /// Host clipboard, or `null` when unavailable.
     public Clipboard clipboard;
 
+    /// Pointer coordinates in logical pixels relative to the content origin.
     public float mouseX = -1, mouseY = -1;
+    /// Whether the pointer button is held.
     public boolean down;
     /// The button went down or up since the last frame.
     public boolean pressed, released;
@@ -14,10 +54,14 @@ public final class Input {
     public boolean dragged;
     /// Vertical wheel or trackpad motion in logical pixels. Positive scrolls toward the top.
     public double scrollY;
+    /// Key or command for this frame, or `null` if absent.
     public Key key;
     /// Text produced by the keyboard for this frame.
     public String text = "";
-    public boolean shift, repeat;
+    /// Whether Shift modifies the key event.
+    public boolean shift;
+    /// Whether the host generated this event by repeating a held key.
+    public boolean repeat;
 
     boolean hasEdges() {
         return this.pressed || this.released || this.dragged || this.scrollY != 0

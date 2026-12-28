@@ -1,6 +1,19 @@
 package niui;
 
 /// Shared widget colors. Values use `0xAARRGGBB`.
+/// @param background window background
+/// @param surface card and control surface
+/// @param border outline color
+/// @param text primary text
+/// @param muted secondary text
+/// @param accent primary action fill
+/// @param accentHover hovered primary fill
+/// @param accentPressed pressed primary fill
+/// @param onAccent text on the accent fill
+/// @param focus keyboard focus ring
+/// @param hover hovered surface
+/// @param pressed pressed surface
+/// @param selection selection highlight
 public record Theme(int background, int surface, int border, int text, int muted,
         int accent, int accentHover, int accentPressed, int onAccent, int focus,
         int hover, int pressed, int selection) {

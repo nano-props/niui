@@ -49,6 +49,10 @@ public final class MacWindow {
     private long nextFrame;
     private Theme theme = Theme.LIGHT;
 
+    /// Runs the macOS event loop on the main thread until the window closes.
+    /// Call this from the main thread. When running on the JVM, start it with `-XstartOnFirstThread`.
+    /// @param options window title and content sizes
+    /// @param app application that builds each frame
     public static void run(WindowOptions options, App app) {
         if (!Mac.onMainThread()) {
             throw new IllegalStateException("AppKit needs the main thread: run the JVM with -XstartOnFirstThread");
