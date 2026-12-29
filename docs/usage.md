@@ -137,9 +137,6 @@ the pointer leaves. Use `ScrollOptions` with either `scroll` or `virtualList`
 to choose edge-and-scroll, always-on-overflow, or hidden visibility, and to
 reserve a gutter for controls that reach the edge.
 
-See the [CPUI component review](cpui-components.md) for the behaviors that
-match CPUI and the differences still present in niui.
-
 Use `ui.scroll(state, height, content)` to limit the visible height of a form.
 For large collections with a fixed row height, `virtualList` builds only the
 visible rows. This example shows 20,000 records in a viewport 180 logical

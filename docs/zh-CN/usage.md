@@ -106,8 +106,6 @@ if (ui.add(applyButton)) {
 
 内容溢出时，默认在鼠标悬浮或滚动期间显示半透明滚动条。滚动条覆盖在内容上，靠近边缘时加宽，指针离开后延时淡出。`scroll` 和 `virtualList` 都可通过 `ScrollOptions` 配置显示时机，也可以为靠边的控件预留滚动条空间。
 
-[CPUI 组件对比](../cpui-components.md)记录了当前实现和仍有差异的功能。
-
 普通表单可用 `ui.scroll(state, height, content)` 限制可见高度。对于固定行高的大量数据，用 `virtualList` 只构建可见行。下面的列表有 20,000 行，可见区域高 180，每行高 36。
 
 ```java
