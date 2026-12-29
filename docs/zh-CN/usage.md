@@ -12,6 +12,18 @@ dependencies {
 }
 ```
 
+## 使用本地 niui 源码
+
+将 `niui` 源码目录和应用项目放在同一父目录下。在应用目录中运行：
+
+```sh
+./gradlew --include-build ../niui run
+```
+
+Gradle 会用本地源码构建 `niui` 和 `niui-icons`。修改源码后，重新运行命令即可验证改动。
+
+运行 `test` 或 `build` 时也可以加上 `--include-build ../niui`。省略这个参数即可切回发布版。
+
 ## 编写设置窗口
 
 在 `App.ui` 中根据当前状态描述界面。下面的设置窗口用文本框编辑工作区名称，用复选框控制通知，并支持按回车或点击按钮提交。

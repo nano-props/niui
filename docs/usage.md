@@ -12,6 +12,18 @@ dependencies {
 }
 ```
 
+## Use a local copy of niui
+
+Place the `niui` folder next to your app’s project folder. From your app’s folder, run:
+
+```sh
+./gradlew --include-build ../niui run
+```
+
+Gradle builds `niui` and `niui-icons` from local source. Run the command again to try your changes.
+
+You can also use `--include-build ../niui` with `test` or `build`. Omit the flag to use the published version.
+
 ## Create a settings window
 
 In `App.ui`, describe the interface from the current app state. This settings
