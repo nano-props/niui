@@ -51,6 +51,7 @@ public final class Ui {
     public record Range(double low, double high) {}
 
     private record PendingInput(Input event, Object layer, Interaction.InputTarget target) {}
+    private record ContextMenuKey(Object key) {}
 
     private static final int MAX_PASSES = 4;
     private static final int MAX_PENDING_INPUTS = 32;
@@ -114,7 +115,7 @@ public final class Ui {
         this.preparationInput.prepareFrom(event);
         var ready = this.buildPasses(app, this.preparationInput, width, height);
         // A new press has no captured target to verify on a later frame.
-        if (!ready && event.pressed || !Objects.equals(target.layer(), this.interaction.inputLayer())
+        if (!ready && event.pointerPressed() || !Objects.equals(target.layer(), this.interaction.inputLayer())
                 || (retrying || !ready) && !target.equals(this.interaction.inputTarget(event))) {
             if (event.pressed || event.released) this.interaction.cancelCapture();
             event.consumeEdges();
@@ -138,7 +139,7 @@ public final class Ui {
                 // A stalled build must not accumulate input indefinitely or replay half a gesture.
                 this.pendingInputs.clear();
                 this.interaction.cancelCapture();
-            } else if (input.pressed) {
+            } else if (input.pointerPressed()) {
                 this.interaction.cancelCapture();
             } else {
                 this.pendingInputs.addLast(new PendingInput(input.snapshot(), this.interaction.inputLayer(), null));
@@ -546,6 +547,14 @@ public final class Ui {
         return this.button(label, ButtonVariant.OUTLINE, Icons.COPY, clipboard != null) && clipboard.writeText(text);
     }
 
+    /// Writes text to the host clipboard.
+    /// @param text plain text to copy
+    /// @return whether the host accepted the text
+    public boolean copyText(String text) {
+        var clipboard = this.interaction.input().clipboard;
+        return clipboard != null && clipboard.writeText(text);
+    }
+
     /// Toggles the selection on each activation.
     /// @param label display label
     /// @param selected current selection state
@@ -744,6 +753,22 @@ public final class Ui {
     public int menu(Object key, String label, ChoiceList items) {
         return PopupChoices.menu(this, this.controls, this.interaction, this.popups,
                 key, label, items);
+    }
+
+    /// Places a full-width target and opens an action menu at the secondary press.
+    /// @param key stable identity for this menu
+    /// @param height target height in logical pixels
+    /// @param items actions in display order
+    /// @param target content drawn within the target bounds
+    /// @return the activated zero-based index, or `-1` if none
+    public int contextMenu(Object key, float height, ChoiceList items, Runnable target) {
+        if (!Float.isFinite(height) || height < 0) throw new IllegalArgumentException("Invalid target height");
+        var bounds = this.layout.place(this.availableWidth(), height);
+        return this.interaction.key(new ContextMenuKey(Objects.requireNonNull(key)), () -> {
+            this.painter.clip(bounds, () -> this.interaction.clip(bounds,
+                    () -> this.layout.containerContent(bounds, ContainerStyle.column(), target)));
+            return PopupChoices.contextMenu(this, this.controls, this.interaction, this.popups, bounds, items);
+        });
     }
 
     /// A single-line input. Focus and pointer capture follow its editing state.

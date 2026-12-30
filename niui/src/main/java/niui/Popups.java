@@ -9,6 +9,7 @@ import niui.Layout.Rect;
 final class Popups {
     private record Fade(Object key) {}
     private record Choice(Object key, ChoiceList options, int index) {}
+    private record MenuLabels(ChoiceList options, float widest) {}
 
     static final int INSET = 6;
     private record Panel(Rect anchor, float wantedWidth, float wantedHeight, float minContentHeight,
@@ -18,6 +19,9 @@ final class Popups {
     private Object active, closing, owner;
     private boolean initialFocus;
     private Panel panel;
+    private Rect pointerAnchor;
+    private Rect panelBounds;
+    private MenuLabels menuLabels;
     private Choice choice, pendingChoice;
     private List<Cmd> lastPaint = List.of();
 
@@ -35,7 +39,22 @@ final class Popups {
         this.lastPaint = List.of();
         this.owner = input.layer();
         this.initialFocus = true;
+        this.pointerAnchor = null;
+        this.panelBounds = null;
+        this.menuLabels = null;
         this.scroll.offset(0);
+    }
+
+    void openContext(Object key, Interaction input, Input press) {
+        this.open(key, input);
+        this.pointerAnchor = new Rect(press.mouseX, press.mouseY, 0, 0);
+        press.secondaryPressed = false;
+    }
+
+    Input contextPress(Rect target, Interaction input) {
+        var popupCoversOwner = this.active != null && this.active.equals(input.inputLayer())
+                && Objects.equals(this.owner, input.layer());
+        return input.contextPress(target, popupCoversOwner ? this.panelBounds : null);
     }
 
     int take(Object key, ChoiceList options, Interaction input) {
@@ -53,6 +72,13 @@ final class Popups {
 
     ScrollState scroll() { return this.scroll; }
 
+    float menuLabelWidth(ChoiceList options, Controls controls) {
+        if (this.menuLabels == null || this.menuLabels.options() != options) {
+            this.menuLabels = new MenuLabels(options, controls.widestMenuLabel(options));
+        }
+        return this.menuLabels.widest();
+    }
+
     boolean takeInitialFocus(Interaction input) {
         if (!this.initialFocus || input.blocked()) return false;
         this.initialFocus = false;
@@ -61,7 +87,8 @@ final class Popups {
 
     void declare(Object key, Rect anchor, float width, float height, float minContentHeight, Consumer<Rect> content) {
         if (key.equals(this.active) && anchor.w() > 0 && anchor.h() > 0) {
-            this.panel = new Panel(anchor, width, height, minContentHeight, content);
+            this.panel = new Panel(this.pointerAnchor == null ? anchor : this.pointerAnchor,
+                    width, height, minContentHeight, content);
         }
     }
 
@@ -77,11 +104,12 @@ final class Popups {
                 this.close(input);
             } else {
                 var bounds = this.place(layout, this.panel);
+                this.panelBounds = bounds;
                 input.inLayer(this.active, () -> {
                     var event = input.input();
                     if (bounds.w() < 48 || bounds.h() < 2 * INSET + this.panel.minContentHeight()
                             || event.key == Input.Key.ESCAPE
-                            || event.pressed && !bounds.contains(event.mouseX, event.mouseY)) {
+                            || event.pointerPressed() && !bounds.contains(event.mouseX, event.mouseY)) {
                         this.close(input);
                     } else {
                         this.paint(bounds, layout, painter, input, motion);
@@ -103,6 +131,9 @@ final class Popups {
     private void close(Interaction input) {
         this.closing = this.active;
         this.active = null;
+        this.panelBounds = null;
+        this.pointerAnchor = null;
+        this.menuLabels = null;
         input.markChanged();
     }
 

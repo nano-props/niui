@@ -23,7 +23,7 @@ final class PopupChoices {
             var selected = previous >= 0 && previous < options.size() ? previous : -1;
             var label = selected < 0 ? placeholder : options.label(selected);
             var next = show(ui, controls, input, popups, label, options, selected,
-                    searchable ? state : null, ui.availableWidth());
+                    searchable ? state : null, ui.availableWidth(), false);
             var index = next >= 0 ? next : selected;
             if (index == previous) return false;
             state.index(index);
@@ -36,11 +36,25 @@ final class PopupChoices {
             Object key, String label, ChoiceList items) {
         return input.key(new MenuKey(Objects.requireNonNull(key)),
                 () -> show(ui, controls, input, popups, label, items, -1, null,
-                        Math.min(260, ui.availableWidth())));
+                        Math.min(260, ui.availableWidth()), true));
+    }
+
+    static int contextMenu(Ui ui, Controls controls, Interaction input, Popups popups,
+            Rect target, ChoiceList options) {
+        var id = input.scopedKey(Part.PANEL);
+        var next = popups.take(id, options, input);
+        var press = options.size() == 0 ? null : popups.contextPress(target, input);
+        if (press != null) popups.openContext(id, input, press);
+        if (popups.open(id) && options.size() > 0) {
+            declare(ui, controls, input, popups, id, input.visibleBounds(target),
+                    menuWidth(ui, controls, popups, options, 192), options, options.all(), -1, null);
+        }
+        return next;
     }
 
     private static int show(Ui ui, Controls controls, Interaction input, Popups popups,
-            String label, ChoiceList options, int selected, SelectState searchable, float triggerWidth) {
+            String label, ChoiceList options, int selected, SelectState searchable, float triggerWidth,
+            boolean actionMenu) {
         var key = input.scopedKey(Part.PANEL);
         var next = popups.take(key, options, input);
         var filter = searchable == null ? null : searchable.filter;
@@ -52,12 +66,24 @@ final class PopupChoices {
         if (popups.open(key) && options.size() > 0) {
             var matches = searchable == null ? options.all() : searchable.matches(options);
             var width = Math.max(180, anchor.bounds().w());
-            var height = 2 * Popups.INSET + Math.clamp(matches.size(), 1, VISIBLE_ROWS) * ui.theme().metrics().rowHeight()
-                    + (filter == null ? 0 : ui.theme().metrics().controlHeight() + 4);
-            popups.declare(key, anchor.bounds(), width, height, MIN_ROW,
-                    bounds -> contents(ui, controls, input, popups, options, matches, selected, filter, bounds));
+            if (actionMenu) width = menuWidth(ui, controls, popups, options, width);
+            declare(ui, controls, input, popups, key, anchor.bounds(), width,
+                    options, matches, selected, filter);
         }
         return next < options.size() ? next : -1;
+    }
+
+    private static float menuWidth(Ui ui, Controls controls, Popups popups, ChoiceList options, float minimum) {
+        var padding = 2 * (Popups.INSET + 2 + ui.theme().metrics().spacing()) + 18;
+        return Math.max(minimum, popups.menuLabelWidth(options, controls) + padding);
+    }
+
+    private static void declare(Ui ui, Controls controls, Interaction input, Popups popups, Object key, Rect anchor,
+            float width, ChoiceList options, ChoiceList.Matches matches, int selected, TextFieldState filter) {
+        var height = 2 * Popups.INSET + Math.clamp(matches.size(), 1, VISIBLE_ROWS) * ui.theme().metrics().rowHeight()
+                + (filter == null ? 0 : ui.theme().metrics().controlHeight() + 4);
+        popups.declare(key, anchor, width, height, minRowHeight(ui),
+                bounds -> contents(ui, controls, input, popups, options, matches, selected, filter, bounds));
     }
 
     private static void contents(Ui ui, Controls controls, Interaction input, Popups popups, ChoiceList options,
@@ -65,7 +91,7 @@ final class PopupChoices {
         var height = bounds.h();
         var filterHeight = ui.theme().metrics().controlHeight() + 4;
         var initial = popups.takeInitialFocus(input);
-        if (filter != null && height >= filterHeight + MIN_ROW) {
+        if (filter != null && height >= filterHeight + minRowHeight(ui)) {
             if (initial) input.focusNext();
             initial = false;
             if (ui.textInput(filter, "Search options", Icons.SEARCH).changed()) popups.scroll().offset(0);
@@ -98,6 +124,8 @@ final class PopupChoices {
                     });
                 });
     }
+
+    private static float minRowHeight(Ui ui) { return Math.min(MIN_ROW, ui.theme().metrics().rowHeight()); }
 
     private static int navigate(Interaction input, ChoiceList options, ChoiceList.Matches matches) {
         var event = input.input();

@@ -50,6 +50,8 @@ public final class Input {
     public boolean down;
     /// The button went down or up since the last frame.
     public boolean pressed, released;
+    /// The secondary pointer button went down since the last frame.
+    public boolean secondaryPressed;
     /// The pointer moved while the button was down.
     public boolean dragged;
     /// Vertical wheel or trackpad motion in logical pixels. Positive scrolls toward the top.
@@ -63,8 +65,10 @@ public final class Input {
     /// Whether the host generated this event by repeating a held key.
     public boolean repeat;
 
+    boolean pointerPressed() { return this.pressed || this.secondaryPressed; }
+
     boolean hasEdges() {
-        return this.pressed || this.released || this.dragged || this.scrollY != 0
+        return this.pointerPressed() || this.released || this.dragged || this.scrollY != 0
                 || this.key != null || !this.text.isEmpty();
     }
 
@@ -83,6 +87,7 @@ public final class Input {
         copy.mouseY = this.mouseY;
         copy.down = this.down;
         copy.pressed = this.pressed;
+        copy.secondaryPressed = this.secondaryPressed;
         copy.released = this.released;
         copy.dragged = this.dragged;
         copy.scrollY = this.scrollY;
@@ -100,6 +105,7 @@ public final class Input {
     /// After dispatch, later build passes see the held state without the input edges.
     public void consumeEdges() {
         this.pressed = false;
+        this.secondaryPressed = false;
         this.released = false;
         this.dragged = false;
         this.scrollY = 0;

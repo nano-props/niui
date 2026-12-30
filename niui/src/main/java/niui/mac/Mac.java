@@ -102,6 +102,10 @@ final class Mac {
         try { return (MemorySegment) Fn.P_PPI.invokeExact(Sym.objc_msgSend, self, sel, arg); } catch (Throwable t) { throw fail(t); }
     }
 
+    static MemorySegment msg(MemorySegment self, MemorySegment sel, long arg) {
+        try { return (MemorySegment) Fn.P_PPJ.invokeExact(Sym.objc_msgSend, self, sel, arg); } catch (Throwable t) { throw fail(t); }
+    }
+
     static MemorySegment msg(MemorySegment self, MemorySegment sel, double arg) {
         try { return (MemorySegment) Fn.P_PPD.invokeExact(Sym.objc_msgSend, self, sel, arg); } catch (Throwable t) { throw fail(t); }
     }

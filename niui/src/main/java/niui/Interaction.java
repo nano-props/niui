@@ -198,6 +198,15 @@ final class Interaction {
         return this.visibleBounds(bounds).contains(this.input.mouseX, this.input.mouseY);
     }
 
+    /// Allows a context target behind a popup to handle a secondary press outside that popup.
+    Input contextPress(Rect target, Rect coveringPopup) {
+        if (!this.input.secondaryPressed) return null;
+        var x = this.input.mouseX;
+        var y = this.input.mouseY;
+        if (this.blocked() && (coveringPopup == null || coveringPopup.contains(x, y))) return null;
+        return this.visibleBounds(target).contains(x, y) ? this.input : null;
+    }
+
     boolean containsPress(Rect bounds) { return bounds.contains(this.pressX, this.pressY); }
 
     /// Gives a subtree its own widget ID sequence. Sibling keys must be distinct and stable across frames.

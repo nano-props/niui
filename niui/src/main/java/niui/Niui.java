@@ -25,6 +25,16 @@ public final class Niui {
         MATERIAL
     }
 
+    /// Position of the native window buttons in a material window, in logical pixels.
+    /// @param left distance from the window's left edge to the close button
+    /// @param centerY vertical center of the buttons measured from the window's top edge
+    public record TrafficLights(int left, int centerY) {
+        /// Requires a nonnegative left inset and a positive vertical center.
+        public TrafficLights {
+            if (left < 0 || centerY <= 0) throw new IllegalArgumentException("Invalid window button position");
+        }
+    }
+
     /// Initial and minimum content sizes are in logical pixels.
     /// @param title window title
     /// @param width initial width
@@ -32,13 +42,29 @@ public final class Niui {
     /// @param minWidth minimum width
     /// @param minHeight minimum height
     /// @param style window framing and backdrop
-    public record WindowOptions(String title, int width, int height, int minWidth, int minHeight, WindowStyle style) {
+    /// @param trafficLights optional position for native buttons in a material window
+    public record WindowOptions(String title, int width, int height, int minWidth, int minHeight, WindowStyle style,
+                                TrafficLights trafficLights) {
+        /// Uses the system's default window button placement.
+        /// @param title window title
+        /// @param width initial content width
+        /// @param height initial content height
+        /// @param minWidth minimum content width
+        /// @param minHeight minimum content height
+        /// @param style window framing and backdrop
+        public WindowOptions(String title, int width, int height, int minWidth, int minHeight, WindowStyle style) {
+            this(title, width, height, minWidth, minHeight, style, null);
+        }
+
         /// Requires positive initial sizes and nonnegative minimum sizes within those bounds.
         public WindowOptions {
             Objects.requireNonNull(title);
             Objects.requireNonNull(style);
             if (width <= 0 || height <= 0 || minWidth < 0 || minHeight < 0 || minWidth > width || minHeight > height) {
                 throw new IllegalArgumentException("Invalid window content size");
+            }
+            if (trafficLights != null && style != WindowStyle.MATERIAL) {
+                throw new IllegalArgumentException("Custom window buttons require the material window style");
             }
         }
     }

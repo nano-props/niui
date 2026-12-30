@@ -213,6 +213,105 @@ final class UiPopupTest extends UiTestSupport {
     }
 
     @Test
+    void contextMenuUsesTheVisibleTargetAndDeliversOnlyOneAction() {
+        var choices = ChoiceList.of("Copy package", "Update package");
+        var picked = new ArrayList<Integer>();
+        var backgroundClicks = new int[1];
+        App app = ui -> ui.container(100, 20, ContainerStyle.column(), () -> {
+            var action = ui.contextMenu("package", 32, choices, () -> {
+                if (ui.button("Package", ButtonVariant.GHOST)) backgroundClicks[0]++;
+            });
+            if (action >= 0) picked.add(action);
+        });
+        this.ui.reducedMotion(true);
+        this.frame(app);
+        this.input.mouseX = 10;
+        this.input.mouseY = 25;
+        this.input.secondaryPressed = true;
+        this.frame(app);
+        this.input.key = Input.Key.ENTER;
+        this.frame(app);
+        assertEquals(List.of(), picked);
+
+        this.input.mouseY = 10;
+        this.input.secondaryPressed = true;
+        this.frame(app);
+        this.input.key = Input.Key.DOWN;
+        this.frame(app);
+        this.input.key = Input.Key.ENTER;
+        this.frame(app);
+        this.frame(app);
+        assertEquals(List.of(1), picked);
+        assertEquals(0, backgroundClicks[0]);
+
+        this.input.secondaryPressed = true;
+        this.frame(app);
+        this.input.key = Input.Key.ESCAPE;
+        this.frame(app);
+        this.input.key = Input.Key.DOWN;
+        this.frame(app);
+        this.input.key = Input.Key.ENTER;
+        this.frame(app);
+        assertEquals(List.of(1), picked);
+    }
+
+    @Test
+    void actionMenuAcceptsASingleRowWithCompactThemeMetrics() {
+        var theme = Theme.LIGHT;
+        var compact = new Theme(theme.background(), theme.surface(), theme.border(), theme.text(), theme.muted(),
+                theme.accent(), theme.accentHover(), theme.accentPressed(), theme.onAccent(), theme.focus(),
+                theme.hover(), theme.pressed(), theme.selection(), new Theme.Metrics(24, 18, 4, 6, 10, 6));
+        var choices = ChoiceList.of("Copy");
+        var picked = new ArrayList<Integer>();
+        App app = ui -> {
+            ui.theme(compact);
+            var action = ui.menu("compact", "Actions", choices);
+            if (action >= 0) picked.add(action);
+        };
+        this.frame(app);
+        this.tab(app, false);
+        this.input.key = Input.Key.ENTER;
+        this.frame(app);
+        this.input.key = Input.Key.ENTER;
+        this.frame(app);
+        assertEquals(List.of(0), picked);
+    }
+
+    @Test
+    void secondaryPressReplacesAnOpenMenuOnlyOutsideItsPanel() {
+        var first = ChoiceList.of("Copy first");
+        var second = ChoiceList.of("Copy second");
+        var picked = new ArrayList<String>();
+        App app = ui -> {
+            if (ui.contextMenu("first", 20, first, () -> {}) >= 0) picked.add("first");
+            if (ui.contextMenu("second", 150, second, () -> {}) >= 0) picked.add("second");
+        };
+        this.ui.reducedMotion(true);
+        this.frame(app);
+        this.input.mouseX = 20;
+        this.input.mouseY = 10;
+        this.input.secondaryPressed = true;
+        this.frame(app);
+
+        this.input.mouseY = 30;
+        this.input.secondaryPressed = true;
+        this.frame(app);
+        this.input.key = Input.Key.ENTER;
+        this.frame(app);
+        assertEquals(List.of("first"), picked);
+
+        this.input.mouseY = 10;
+        this.input.secondaryPressed = true;
+        this.frame(app);
+        this.input.mouseY = 110;
+        this.input.secondaryPressed = true;
+        this.frame(app);
+        this.input.key = Input.Key.ENTER;
+        this.frame(app);
+        assertEquals(List.of("first", "second"), picked);
+    }
+
+    @Test
     void actionMenuCanNavigateBeyondItsVisibleRows() {
         var selected = new int[] {-1};
         var labels = new ChoiceList(java.util.stream.IntStream.range(0, 20).mapToObj(i -> "Action " + i).toList());

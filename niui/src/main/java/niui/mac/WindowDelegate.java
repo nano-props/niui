@@ -33,11 +33,13 @@ final class WindowDelegate implements AutoCloseable {
     private final MemorySegment window;
     private final MemorySegment delegate;
     private final Runnable render;
+    private final WindowButtons buttons;
     private Throwable failure;
 
-    WindowDelegate(MemorySegment window, Runnable render) {
+    WindowDelegate(MemorySegment window, Runnable render, WindowButtons buttons) {
         this.window = window;
         this.render = render;
+        this.buttons = buttons;
         this.delegate = msg(NativeClass.TYPE, sel("new"));
         if (this.delegate.equals(NULL)) throw new IllegalStateException("Could not create the window delegate");
         ATTACHED.put(this.delegate.address(), this);
@@ -59,6 +61,12 @@ final class WindowDelegate implements AutoCloseable {
             addMethod(arena, allocated, "windowDidChangeOcclusionState:", lookup.findStatic(WindowDelegate.class,
                     "occlusionChanged",
                     MethodType.methodType(void.class, MemorySegment.class, MemorySegment.class, MemorySegment.class)));
+            var callbackType = MethodType.methodType(void.class, MemorySegment.class, MemorySegment.class, MemorySegment.class);
+            addMethod(arena, allocated, "windowWillEnterFullScreen:",
+                    lookup.findStatic(WindowDelegate.class, "willEnterFullScreen", callbackType));
+            var resume = lookup.findStatic(WindowDelegate.class, "resumeWindowed", callbackType);
+            addMethod(arena, allocated, "windowDidExitFullScreen:", resume);
+            addMethod(arena, allocated, "windowDidFailToEnterFullScreen:", resume);
             Mac.run(Sym.fn("objc_registerClassPair"), allocated);
             return allocated;
         } catch (Throwable t) {
@@ -89,6 +97,26 @@ final class WindowDelegate implements AutoCloseable {
             attached.render.run();
         } catch (Throwable t) {
             // An exception must not unwind across the native callback.
+            attached.failure = t;
+        }
+    }
+
+    private static void willEnterFullScreen(MemorySegment self, MemorySegment selector, MemorySegment notification) {
+        var attached = ATTACHED.get(self.address());
+        if (attached == null || attached.failure != null || attached.buttons == null) return;
+        try {
+            attached.buttons.willEnterFullScreen();
+        } catch (Throwable t) {
+            attached.failure = t;
+        }
+    }
+
+    private static void resumeWindowed(MemorySegment self, MemorySegment selector, MemorySegment notification) {
+        var attached = ATTACHED.get(self.address());
+        if (attached == null || attached.failure != null || attached.buttons == null) return;
+        try {
+            attached.buttons.fullScreenTransitionEnded();
+        } catch (Throwable t) {
             attached.failure = t;
         }
     }

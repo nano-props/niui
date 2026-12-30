@@ -28,7 +28,8 @@ public final class MacWindow {
     private static final long FULL_SIZE_CONTENT = 1L << 15;
     private static final long HIDE_TITLE = 1, SIDEBAR_MATERIAL = 7;
     private static final long VIEW_WIDTH_AND_HEIGHT_SIZABLE = 2 | 16;
-    private static final int LEFT_DOWN = 1, LEFT_UP = 2, MOVED = 5, LEFT_DRAGGED = 6, KEY_DOWN = 10, KEY_UP = 11;
+    private static final int LEFT_DOWN = 1, LEFT_UP = 2, RIGHT_DOWN = 3, MOVED = 5, LEFT_DRAGGED = 6;
+    private static final int KEY_DOWN = 10, KEY_UP = 11;
     private static final int ENTERED = 8, EXITED = 9;
     private static final int SCROLL_WHEEL = 22;
     private static final long SHIFT = 1L << 17, CONTROL = 1L << 18, OPTION = 1L << 19, COMMAND = 1L << 20;
@@ -46,6 +47,7 @@ public final class MacWindow {
     private final Input input = new Input();
     private final MemorySegment nsApp, window, view, distantFuture, workspace;
     private final Presenter presenter;
+    private final WindowButtons windowButtons;
     private int width, height;
     private double scale;
     private List<Cmd> previous = List.of();
@@ -97,6 +99,7 @@ public final class MacWindow {
         this.input.clipboard = new MacClipboard();
         this.nsApp = nsApp;
         this.window = window;
+        this.windowButtons = options.trafficLights() == null ? null : new WindowButtons(window, options.trafficLights());
         this.workspace = msg(cls("NSWorkspace"), sel("sharedWorkspace"));
         if (options.minWidth() > 0 || options.minHeight() > 0) {
             Mac.setContentMinSize(this.window, options.minWidth(), options.minHeight());
@@ -133,7 +136,7 @@ public final class MacWindow {
     }
 
     private void show() {
-        try (this.presenter; var delegate = new WindowDelegate(this.window, this::resizeFrame)) {
+        try (this.presenter; var delegate = new WindowDelegate(this.window, this::resizeFrame, this.windowButtons)) {
             send(this.window, sel("makeKeyAndOrderFront:"), NULL);
             send(this.nsApp, sel("activateIgnoringOtherApps:"), true);
             movePointer(this.input, Mac.msgPoint(this.window, sel("mouseLocationOutsideOfEventStream")),
@@ -214,7 +217,7 @@ public final class MacWindow {
             case KEY_UP -> {
                 if (Mac.msgBool(this.window, sel("isKeyWindow"))) return true;
             }
-            case LEFT_DOWN, LEFT_UP, LEFT_DRAGGED, MOVED, ENTERED, EXITED, SCROLL_WHEEL -> {
+            case LEFT_DOWN, LEFT_UP, RIGHT_DOWN, LEFT_DRAGGED, MOVED, ENTERED, EXITED, SCROLL_WHEEL -> {
                 if (!readPointer(this.input, this.window, event, type,
                         Mac.msgRect(this.view, sel("bounds")).height())) break;
                 if (type == MOVED || type == ENTERED || type == EXITED) {
@@ -255,21 +258,25 @@ public final class MacWindow {
     /// Ignore other windows before reading coordinates relative to their content.
     static boolean readPointer(Input input, MemorySegment window, MemorySegment event, int type, double contentHeight) {
         if (!msg(event, sel("window")).equals(window)) return false;
-        readModifiers(input, event);
+        var flags = readModifiers(input, event);
         movePointer(input, Mac.msgPoint(event, sel("locationInWindow")), contentHeight);
         switch (type) {
             case EXITED -> {
                 if (!input.down) movePointer(input, new Mac.Point(-1, contentHeight + 1), contentHeight);
             }
             case LEFT_DOWN -> {
-                input.down = true;
-                input.pressed = true;
+                if ((flags & CONTROL) != 0) input.secondaryPressed = true;
+                else {
+                    input.down = true;
+                    input.pressed = true;
+                }
             }
+            case RIGHT_DOWN -> input.secondaryPressed = true;
             case LEFT_UP -> {
+                input.released = input.down;
                 input.down = false;
-                input.released = true;
             }
-            case LEFT_DRAGGED -> input.dragged = true;
+            case LEFT_DRAGGED -> input.dragged = input.down;
             case SCROLL_WHEEL -> {
                 var unit = Mac.msgBool(event, sel("hasPreciseScrollingDeltas")) ? 1 : 16;
                 input.scrollY += Mac.msgDouble(event, sel("scrollingDeltaY")) * unit;
@@ -341,6 +348,7 @@ public final class MacWindow {
         this.ui.darkAppearance(Mac.string(msg(appearance, sel("name"))).contains("Dark"));
         this.ui.build(this.app, this.input, (float) bounds.width(), (float) bounds.height());
         this.updateAppearance();
+        if (this.windowButtons != null) this.windowButtons.place();
         var now = this.ui.commands();
         // Turning paint flashing off repaints everything, to clear the old tints.
         var nextTheme = this.ui.theme();

@@ -101,6 +101,14 @@ final class Controls {
         return this.optionAt(this.layout.place(width, height), label, selected, OptionStyle.POPUP, 0);
     }
 
+    float widestMenuLabel(ChoiceList options) {
+        var width = 0f;
+        for (var i = 0; i < options.size(); i++) {
+            width = Math.max(width, this.painter.measure(options.label(i), 13, false).width());
+        }
+        return width;
+    }
+
     private boolean optionAt(Rect r, String label, boolean selected, OptionStyle style, float alignment) {
         var hit = this.interaction.hit(r, r.w() > 0, true);
         this.paintOption(r, label, selected, style, alignment, hit.hover(), hit.held(), hit.showFocus());
