@@ -135,6 +135,21 @@ private void showRecords(Ui ui) {
 
 这里的记录按固定编号生成，可以用索引作键。对于会插入、删除或重排的数据，给 `list`、`table` 或 `virtualList` 传入 `i -> rows.get(i).id()` 这样的行键函数。应用仍需同步更新选中索引。
 
+## 显示状态与数据
+
+颜色有含义时，给进度条或进度环传入 `Tone`，例如配额快用完时显示为危险色，同时用文字说明。仪表盘上的一行数字可以用 `statistic`，并附上单位和变化量；变化量的色调由应用决定，因为同样是上升，收入上升是好事，错误数上升是坏事。`timeline` 按时间顺序列出事件，`rating` 返回选中的星数。
+
+```java
+ui.progress(used, used > 0.9 ? Tone.DANGER : Tone.SUCCESS);
+ui.statistic("响应时间", "84", "ms", "-12%", Tone.SUCCESS);
+ui.timeline(List.of(
+        new Ui.TimelineItem("已下单", "5 月 12 日 09:14"),
+        new Ui.TimelineItem("已发货", "5 月 13 日 16:02", Tone.INFO, Icons.TRUCK)));
+this.stars = ui.rating(this.stars, 5);
+```
+
+给 `table` 传入一段文字，没有数据行时会显示在表头下方，例如「没有符合筛选条件的文件」。
+
 ## 对话框与动画
 
 将 `DialogState` 保存在应用字段中。按钮负责打开对话框，每次构建时都在主布局之后声明对话框：

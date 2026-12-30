@@ -3,7 +3,7 @@ plugins {
 }
 
 val publicationGroup = "io.github.cbdyzj"
-val releaseVersion = "0.0.3"
+val releaseVersion = "0.0.4"
 val stagingDirectory = layout.buildDirectory.dir("staging")
 val modules = mapOf(
     ":niui" to "An immediate-mode Java UI library for macOS on Apple silicon.",

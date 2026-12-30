@@ -24,6 +24,18 @@ public enum Tone {
         };
     }
 
+    /// A strong color for marks drawn in the tone, such as a progress fill or a timeline dot.
+    int solid(Theme theme) {
+        var dark = (theme.background() >> 16 & 255) < 128;
+        return switch (this) {
+            case NEUTRAL -> theme.muted();
+            case INFO -> theme.accent();
+            case SUCCESS -> dark ? 0xFF22C55E : 0xFF16A34A;
+            case WARNING -> dark ? 0xFFF59E0B : 0xFFD97706;
+            case DANGER -> dark ? 0xFFEF4444 : 0xFFDC2626;
+        };
+    }
+
     int background(Theme theme) {
         var dark = (theme.background() >> 16 & 255) < 128;
         return switch (this) {

@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.List;
 import niui.icons.Icons;
 import org.junit.jupiter.api.Test;
 
@@ -48,6 +49,28 @@ final class UiMotionTest extends UiTestSupport {
         assertTrue(this.ui.buildAt(app, this.input, 200, 240, 500_000_000));
         assertFalse(this.ui.needsFrame());
         assertEquals(0, ((Cmd.Glyph) this.ui.commands().getFirst()).turns());
+    }
+
+    @Test
+    void spinnerWakesOnlyWhenItsHeadMoves() {
+        App app = Ui::spinner;
+        assertTrue(this.ui.buildAt(app, this.input, 200, 240, 0));
+        var first = List.copyOf(this.ui.commands());
+        assertFalse(this.ui.needsFrame());
+        // One of 24 dots every 0.9 s.
+        assertEquals(37_500_000, this.ui.nextWakeNanos());
+
+        assertTrue(this.ui.buildAt(app, this.input, 200, 240, 37_499_999));
+        assertEquals(first, this.ui.commands());
+        assertEquals(37_500_000, this.ui.nextWakeNanos());
+        assertTrue(this.ui.buildAt(app, this.input, 200, 240, 37_500_000));
+        assertFalse(first.equals(this.ui.commands()));
+        assertEquals(75_000_000, this.ui.nextWakeNanos());
+
+        this.ui.reducedMotion(true);
+        assertTrue(this.ui.buildAt(app, this.input, 200, 240, 50_000_000));
+        assertFalse(this.ui.needsFrame());
+        assertEquals(Long.MAX_VALUE, this.ui.nextWakeNanos());
     }
 
     @Test

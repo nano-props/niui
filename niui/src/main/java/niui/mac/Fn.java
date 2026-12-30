@@ -22,7 +22,8 @@ import java.lang.invoke.MethodHandle;
 /// initialized at run time.
 ///
 /// Names read `RETURN_ARGS`: P pointer, J long, I int, S short, B byte, D double, V void.
-/// Every descriptor here is listed in `META-INF/native-image/niui/reachability-metadata.json`.
+/// Every descriptor here is listed in `META-INF/native-image/niui/reachability-metadata.json`, and
+/// `native-image.properties` beside it initializes this class at build time.
 final class Fn {
     private Fn() {}
 
@@ -52,6 +53,8 @@ final class Fn {
     static final MethodHandle P_PPP = of(ADDRESS, ADDRESS, ADDRESS, ADDRESS);
     static final MethodHandle V_PP = of(null, ADDRESS, ADDRESS);
     static final MethodHandle V_PPP = of(null, ADDRESS, ADDRESS, ADDRESS);
+    /// `-[NSApplication postEvent:atStart:]`.
+    static final MethodHandle V_PPPB = of(null, ADDRESS, ADDRESS, ADDRESS, JAVA_BYTE);
     static final MethodHandle V_PPB = of(null, ADDRESS, ADDRESS, JAVA_BYTE);
     static final MethodHandle V_PPJ = of(null, ADDRESS, ADDRESS, JAVA_LONG);
     static final MethodHandle V_PPD = of(null, ADDRESS, ADDRESS, JAVA_DOUBLE);
@@ -61,6 +64,12 @@ final class Fn {
     static final MethodHandle J_PP = of(JAVA_LONG, ADDRESS, ADDRESS);
     static final MethodHandle J_PPJ = of(JAVA_LONG, ADDRESS, ADDRESS, JAVA_LONG);
     static final MethodHandle S_PP = of(JAVA_SHORT, ADDRESS, ADDRESS);
+    /// Methods that return a four-character code, such as `-[NSAppleEventDescriptor eventClass]`.
+    static final MethodHandle I_PP = of(JAVA_INT, ADDRESS, ADDRESS);
+    /// `-[NSAppleEventDescriptor attributeDescriptorForKeyword:]`.
+    static final MethodHandle P_PPI = of(ADDRESS, ADDRESS, ADDRESS, JAVA_INT);
+    /// `-[NSMenu performKeyEquivalent:]`.
+    static final MethodHandle B_PPP = of(JAVA_BYTE, ADDRESS, ADDRESS, ADDRESS);
     static final MethodHandle B_PPPP = of(JAVA_BYTE, ADDRESS, ADDRESS, ADDRESS, ADDRESS);
     static final MethodHandle B_PP = of(JAVA_BYTE, ADDRESS, ADDRESS);
     static final MethodHandle D_PP = of(JAVA_DOUBLE, ADDRESS, ADDRESS);
@@ -71,6 +80,9 @@ final class Fn {
     static final MethodHandle P_PP_RECT_JPP = of(ADDRESS, ADDRESS, ADDRESS, RECT, JAVA_LONG, ADDRESS, ADDRESS);
     /// `-[NSApplication nextEventMatchingMask:untilDate:inMode:dequeue:]`.
     static final MethodHandle P_PPJPPB = of(ADDRESS, ADDRESS, ADDRESS, JAVA_LONG, ADDRESS, ADDRESS, JAVA_BYTE);
+    /// `+[NSEvent otherEventWithType:location:modifierFlags:timestamp:windowNumber:context:subtype:data1:data2:]`.
+    static final MethodHandle P_PPJ_POINT_JDJPSJJ = of(ADDRESS, ADDRESS, ADDRESS, JAVA_LONG, POINT, JAVA_LONG,
+            JAVA_DOUBLE, JAVA_LONG, ADDRESS, JAVA_SHORT, JAVA_LONG, JAVA_LONG);
 
     // CoreGraphics, CoreText, CoreFoundation
     /// `CGImageCreateWithPNGDataProvider`.

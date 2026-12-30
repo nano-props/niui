@@ -43,7 +43,8 @@ public final class Niui {
         }
     }
 
-    /// Runs the macOS event loop on the main thread until the window closes.
+    /// Runs the macOS event loop on the main thread until the window closes or the user quits with
+    /// the Quit menu item, Command-Q or the Dock.
     /// Call this from the main thread. When running on the JVM, start it with `-XstartOnFirstThread`.
     /// @param options window title and content sizes
     /// @param app application that builds each frame

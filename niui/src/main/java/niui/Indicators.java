@@ -4,6 +4,9 @@ import niui.Layout.Rect;
 
 /// Non-interactive elements for conveying status.
 final class Indicators {
+    /// The number of dots in a progress ring or spinner.
+    static final int DOTS = 24;
+
     private final Layout layout;
     private final Painter painter;
 
@@ -52,19 +55,21 @@ final class Indicators {
         this.painter.label(bounds, 0.5f, label, 11, true, theme.text());
     }
 
-    void ring(double value, boolean spinning) {
-        final int dots = 24;
+    /// Draws `phase` dots of a ring, or the head of a spinner at dot `phase`.
+    void ring(int phase, boolean spinning) { this.ring(phase, spinning, this.painter.theme().accent()); }
+
+    /// Draws `phase` dots of a ring in `color`, or the head of a spinner at dot `phase`.
+    void ring(int phase, boolean spinning, int color) {
         var theme = this.painter.theme();
         var size = Math.min(24, this.layout.availableWidth());
         var bounds = this.layout.place(size, 24);
         var scale = size / 24;
-        var phase = (int) (value * dots);
-        for (var i = 0; i < dots; i++) {
-            var angle = (double) i / dots * 2 * Math.PI - Math.PI / 2;
+        for (var i = 0; i < DOTS; i++) {
+            var angle = (double) i / DOTS * 2 * Math.PI - Math.PI / 2;
             var x = bounds.x() + (10 + (float) Math.cos(angle) * 10) * scale;
             var y = bounds.y() + 12 + ((float) Math.sin(angle) * 10 - 2) * scale;
-            var active = spinning ? Math.floorMod(phase - i, dots) < 7 : i < phase;
-            this.painter.fill(new Rect(x, y, 4 * scale, 4 * scale), 2 * scale, active ? theme.accent() : theme.border());
+            var active = spinning ? Math.floorMod(phase - i, DOTS) < 7 : i < phase;
+            this.painter.fill(new Rect(x, y, 4 * scale, 4 * scale), 2 * scale, active ? color : theme.border());
         }
     }
 

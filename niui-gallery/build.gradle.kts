@@ -45,9 +45,6 @@ val nativeCompile = tasks.register<Exec>("nativeCompile") {
     args(
         "-cp", runtimeClasspath.asPath,
         nativeAccess,
-        // Downcall handles are created while the image is built, so calls compile to direct
-        // native calls instead of going through method handle interpretation.
-        "--initialize-at-build-time=niui.mac.Fn",
         "-o", nativeBinary.get().asFile.path,
         galleryMain,
     )

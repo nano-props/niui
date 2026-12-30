@@ -4,6 +4,10 @@
       {
         "returnType": "void",
         "parameterTypes": ["void*", "void*", "void*"]
+      },
+      {
+        "returnType": "jlong",
+        "parameterTypes": ["void*", "void*", "void*"]
       }
     ],
     "downcalls": [
@@ -318,6 +322,54 @@
           "void*",
           "void*",
           "void*"
+        ]
+      },
+      {
+        "returnType": "void",
+        "parameterTypes": [
+          "void*",
+          "void*",
+          "void*",
+          "jbyte"
+        ]
+      },
+      {
+        "returnType": "jint",
+        "parameterTypes": [
+          "void*",
+          "void*"
+        ]
+      },
+      {
+        "returnType": "void*",
+        "parameterTypes": [
+          "void*",
+          "void*",
+          "jint"
+        ]
+      },
+      {
+        "returnType": "jbyte",
+        "parameterTypes": [
+          "void*",
+          "void*",
+          "void*"
+        ]
+      },
+      {
+        "returnType": "void*",
+        "parameterTypes": [
+          "void*",
+          "void*",
+          "jlong",
+          "struct(jdouble,jdouble)",
+          "jlong",
+          "jdouble",
+          "jlong",
+          "void*",
+          "jshort",
+          "jlong",
+          "jlong"
         ]
       }
     ]

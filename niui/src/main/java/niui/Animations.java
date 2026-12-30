@@ -103,6 +103,17 @@ final class Animations {
         return ((this.now / 1e9 % seconds) + seconds) % seconds / seconds;
     }
 
+    /// The step of a cycle of `seconds` split into `steps`. Asks for a frame when the next step
+    /// starts, not on every refresh.
+    int step(double seconds, int steps) {
+        if (this.reduced) return 0;
+        var cycle = Math.round(seconds * 1e9);
+        var position = Math.floorMod(this.now, cycle);
+        var step = position * steps / cycle;
+        this.wakeAt(this.now - position + Math.ceilDiv((step + 1) * cycle, steps));
+        return (int) step;
+    }
+
     boolean needsFrame() { return this.needsFrame; }
 
     long now() { return this.now; }

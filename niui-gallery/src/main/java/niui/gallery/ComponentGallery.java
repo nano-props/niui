@@ -77,7 +77,7 @@ public final class ComponentGallery implements App {
     private Page page = Page.ACTIONS;
     private int count, density = 1;
     private double volume = 0.64;
-    private int tab, densityMode, seats = 2, pageNumber, row = -1, section = 0, path = 2, file = -1;
+    private int tab, densityMode, seats = 2, pageNumber, row = -1, section = 0, path = 2, file = -1, stars = 4;
     private boolean updates = true, notifications, dark, flashing, starred, busy, expanded, folderOpen;
     private YearMonth month = YearMonth.now();
     private LocalDate day = LocalDate.now();
@@ -227,6 +227,17 @@ public final class ComponentGallery implements App {
                 ui.progressRing(this.volume);
                 ui.badge(Math.round(this.volume * 100) + "%", Tone.INFO);
             });
+            ui.caption("Storage quota");
+            var quota = this.volume > 0.9 ? Tone.DANGER : this.volume > 0.75 ? Tone.WARNING : Tone.SUCCESS;
+            ui.progress(this.volume, quota);
+            ui.row(8, () -> {
+                ui.progressRing(this.volume, quota);
+                ui.text(this.volume > 0.9 ? "Almost full" : this.volume > 0.75 ? "Filling up" : "Plenty of room");
+            });
+            ui.separator();
+            ui.caption("Rating");
+            this.stars = ui.rating(this.stars, 5);
+            ui.text(this.stars == 0 ? "Not rated" : this.stars + " of 5 stars");
             ui.separator();
             ui.caption("Number stepper");
             this.seats = ui.numberInput(this.seats, 1, 8, 1);
@@ -315,6 +326,20 @@ public final class ComponentGallery implements App {
             ui.text("Selected date: " + this.day);
             ui.separator();
             ui.descriptionList(List.of(new Ui.Detail("Workspace", "Design"), new Ui.Detail("Access", "Team")));
+            ui.separator();
+            ui.caption("Statistics");
+            ui.row(24, () -> {
+                ui.column(140, 0, () -> ui.statistic("Active users", "112,893"));
+                ui.column(140, 0, () -> ui.statistic("Response time", "84", "ms", "-12%", Tone.SUCCESS));
+                ui.column(140, 0, () -> ui.statistic("Errors", "42", "", "+8", Tone.DANGER));
+            });
+            ui.separator();
+            ui.caption("Timeline");
+            ui.timeline(List.of(
+                    new Ui.TimelineItem("Order placed", "12 May, 09:14"),
+                    new Ui.TimelineItem("Payment confirmed", "12 May, 09:15", Tone.SUCCESS, null),
+                    new Ui.TimelineItem("Shipped", "13 May, 16:02", Tone.INFO, Icons.TRUCK),
+                    new Ui.TimelineItem("Out for delivery", "")));
         });
     }
 

@@ -15,12 +15,19 @@ Fixed-height virtual lists build only the rows in the visible viewport.
 
 The macOS host runs the window and translates AppKit events into niui input.
 It provides text shaping through CoreText, access to the system clipboard, and
-presentation through Core Animation. The frame model and redraw strategy draw
-on CPUI.
+presentation through Core Animation. As in CPUI, the menu bar shows the standard
+application menu: About, Services, Hide, Hide Others, Show All, and Quit. Quitting
+from that menu, with Command-Q, or from the Dock ends the event loop as closing
+the window does. A logout, restart, or shutdown still quits at once. The frame
+model and redraw strategy draw on CPUI.
 
 ## Frames and input
 
-An input event or scheduled update starts a frame. A control that changes
+An input event or scheduled update starts a frame. Pointer moves without a
+button wait for the next frame on the display's refresh, so a fast mouse does
+not build the interface for each of its events; presses, drags, scrolling and
+keys start a frame at once. Frames follow the refresh rate of the window's
+screen, such as 120 Hz on a ProMotion display. A control that changes
 state can trigger another build in the same frame. The action runs once, and
 a build that reaches its limit continues on the next frame.
 
@@ -38,12 +45,16 @@ Layout and input use logical coordinates. The CPU draws at the display scale
 into reusable surfaces. Drawing and damage calculation share pixel clips, so
 repainting can cover both the old and new bounds of moved content. The renderer
 compares drawing commands with the last presented frame and skips presentation
-when there is nothing to repaint. A reused surface receives the updates it
+when there is nothing to repaint. Damage is split into at most 16 disjoint
+rectangles, so no pixel is drawn twice. Nearby changes share a few paint passes,
+and distant ones stay separate instead of repainting the gap. A reused surface receives the updates it
 missed.
 
 Transitions and springs share the frame clock and respect Reduce Motion in
 macOS. The host waits for events when there are no pending builds, animations,
-or scheduled updates.
+or scheduled updates. A spinner asks for a frame only when its head moves to the
+next dot. While the window cannot be seen, such as when other windows cover it,
+animations pause and resume once it shows again.
 
 ## Scope and validation
 

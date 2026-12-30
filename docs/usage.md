@@ -171,6 +171,26 @@ Here each record has a fixed number, so its index works as a key. If rows can
 be inserted, removed, or reordered, pass a row key such as `i -> rows.get(i).id()`
 to `list`, `table`, or `virtualList`. Keep the selected index in sync in your app.
 
+## Show status and data
+
+Give a progress bar or ring a `Tone` when its color means something, such as a
+quota almost used up, and say it in words as well. A dashboard row can use
+`statistic` with a unit and a change; the app picks the tone of the change,
+since a rise is good for revenue and bad for errors. `timeline` lists events in
+time order, and `rating` returns the number of chosen stars.
+
+```java
+ui.progress(used, used > 0.9 ? Tone.DANGER : Tone.SUCCESS);
+ui.statistic("Response time", "84", "ms", "-12%", Tone.SUCCESS);
+ui.timeline(List.of(
+        new Ui.TimelineItem("Order placed", "12 May, 09:14"),
+        new Ui.TimelineItem("Shipped", "13 May, 16:02", Tone.INFO, Icons.TRUCK)));
+this.stars = ui.rating(this.stars, 5);
+```
+
+Pass a text to `table` to show under the header while it has no rows, such as
+"No files match the filter".
+
 ## Dialogs and motion
 
 Keep a `DialogState` in an app field. Open it from a button and declare the

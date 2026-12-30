@@ -7,6 +7,7 @@ import static java.lang.foreign.ValueLayout.JAVA_LONG;
 import static niui.mac.Mac.NULL;
 import static niui.mac.Mac.sel;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.foreign.Arena;
@@ -52,7 +53,14 @@ final class MacPointerTest {
                 for (var type : new long[] {LEFT_DOWN, LEFT_UP}) {
                     var event = (MemorySegment) mouseEvent.invokeExact(eventClass,
                             eventFactory, type, point, flags, 0.0, 0L, NULL, 0L, 1L, 1.0f);
-                    MacWindow.readPointer(input, event, (int) Mac.msgLong(event, sel("type")), 240);
+                    var eventType = (int) Mac.msgLong(event, sel("type"));
+                    // A different window must ignore the event before changing any input state.
+                    var target = Mac.msg(event, sel("window"));
+                    var other = new Input();
+                    assertFalse(MacWindow.readPointer(other, MemorySegment.ofAddress(1), event, eventType, 240));
+                    assertEquals(-1f, other.mouseX);
+                    assertFalse(other.pressed || other.released || other.shift);
+                    assertTrue(MacWindow.readPointer(input, target, event, eventType, 240));
                     assertTrue(ui.build(field, input, 200, 240));
                 }
             }

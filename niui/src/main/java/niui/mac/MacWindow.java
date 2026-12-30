@@ -8,7 +8,6 @@ import static niui.mac.Mac.sel;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
 import java.nio.file.Path;
 import java.util.List;
@@ -35,7 +34,8 @@ public final class MacWindow {
     private static final long SHIFT = 1L << 17, CONTROL = 1L << 18, OPTION = 1L << 19, COMMAND = 1L << 20;
     /// How soon to look again at surfaces the compositor still held, to make them purgeable.
     private static final double RELEASE_DELAY = 0.1;
-    private static final long FRAME_INTERVAL = 1_000_000_000L / 60;
+    /// The frame interval when the window is on no screen, or its screen gives no refresh rate.
+    private static final long DEFAULT_FRAME_INTERVAL = 1_000_000_000L / 60;
     /// Writes each presented frame to this PNG path. `%d` in it becomes the frame number.
     private static final String SNAPSHOT = System.getenv("NIUI_SNAPSHOT");
 
@@ -52,12 +52,14 @@ public final class MacWindow {
     private long frames;
     private boolean flashing;
     private boolean fullPaint, pendingPresent;
+    /// The pointer moved without a button or a drag; the next frame on the refresh shows it.
+    private boolean hoverPending;
     private boolean drawing;
     private long nextFrame;
     private Theme theme = Theme.LIGHT;
     private Appearance nativeAppearance = Appearance.SYSTEM;
 
-    /// Runs the macOS event loop on the main thread until the window closes.
+    /// Runs the macOS event loop on the main thread until the window closes or the user quits.
     /// Call this from the main thread. When running on the JVM, start it with `-XstartOnFirstThread`.
     /// @param options window title and content sizes
     /// @param app application that builds each frame
@@ -67,9 +69,7 @@ public final class MacWindow {
         }
         var pool = Mac.call(Sym.objc_autoreleasePoolPush);
         try (var text = new MacText()) {
-            var nsApp = msg(cls("NSApplication"), sel("sharedApplication"));
-            send(nsApp, sel("setActivationPolicy:"), 0L);
-            send(nsApp, sel("finishLaunching"));
+            var nsApp = MacApplication.start();
             var material = options.style() == WindowStyle.MATERIAL;
             var window = Mac.initWindow(msg(cls("NSWindow"), sel("alloc")), options.width(), options.height(),
                     TITLED | CLOSABLE | MINIATURIZABLE | RESIZABLE | (material ? FULL_SIZE_CONTENT : 0));
@@ -101,9 +101,7 @@ public final class MacWindow {
         if (options.minWidth() > 0 || options.minHeight() > 0) {
             Mac.setContentMinSize(this.window, options.minWidth(), options.minHeight());
         }
-        try (var a = Arena.ofConfined()) {
-            send(this.window, sel("setTitle:"), msg(cls("NSString"), sel("stringWithUTF8String:"), a.allocateFrom(options.title())));
-        }
+        send(this.window, sel("setTitle:"), Mac.nsString(options.title()));
         send(this.window, sel("setAcceptsMouseMovedEvents:"), true);
         send(this.window, sel("center"));
         this.view = material ? materialCanvas(this.window) : msg(this.window, sel("contentView"));
@@ -135,16 +133,16 @@ public final class MacWindow {
     }
 
     private void show() {
-        try (this.presenter; var resize = new WindowResize(this.window, this::resizeFrame)) {
+        try (this.presenter; var delegate = new WindowDelegate(this.window, this::resizeFrame)) {
             send(this.window, sel("makeKeyAndOrderFront:"), NULL);
             send(this.nsApp, sel("activateIgnoringOtherApps:"), true);
             movePointer(this.input, Mac.msgPoint(this.window, sel("mouseLocationOutsideOfEventStream")),
                     Mac.msgRect(this.view, sel("bounds")).height());
-            this.loop(resize);
+            this.loop(delegate);
         }
     }
 
-    private void loop(WindowResize resize) {
+    private void loop(WindowDelegate delegate) {
         this.frame();
         while (true) {
             var pool = Mac.call(Sym.objc_autoreleasePoolPush);
@@ -154,9 +152,9 @@ public final class MacWindow {
                 var releasePending = this.presenter.releaseIdle();
                 var frameAt = this.ui.nextWakeNanos();
                 if (this.needsFrame()) frameAt = Math.min(frameAt, this.nextFrame);
-                if (frameAt != Long.MAX_VALUE && (!Mac.msgBool(this.window, sel("isVisible"))
-                        || Mac.msgBool(this.window, sel("isMiniaturized"))
-                        || Mac.msgBool(this.nsApp, sel("isHidden")))) frameAt = Long.MAX_VALUE;
+                // A window that cannot be seen, such as one covered by other windows, draws again
+                // when it can.
+                if (frameAt != Long.MAX_VALUE && !WindowDelegate.visible(this.window)) frameAt = Long.MAX_VALUE;
                 var delay = frameAt == Long.MAX_VALUE ? Double.POSITIVE_INFINITY
                         : Math.max(0, frameAt - System.nanoTime()) / 1e9;
                 if (releasePending) delay = Math.min(delay, RELEASE_DELAY);
@@ -164,11 +162,11 @@ public final class MacWindow {
                         ? msg(cls("NSDate"), sel("dateWithTimeIntervalSinceNow:"), delay)
                         : this.distantFuture;
                 var event = Mac.nextEvent(this.nsApp, until);
-                resize.checkFailure();
-                if (event.equals(NULL)) {
-                    if (frameAt == Long.MAX_VALUE || System.nanoTime() - frameAt < 0) continue;
-                } else if (this.handle(event)) return;
-                resize.checkFailure();
+                delegate.checkFailure();
+                var immediate = !event.equals(NULL) && this.handle(event);
+                if (MacApplication.takeQuitRequest()) return;
+                if (!immediate && (frameAt == Long.MAX_VALUE || System.nanoTime() - frameAt < 0)) continue;
+                delegate.checkFailure();
                 if (Mac.msgBool(this.window, sel("isVisible"))) {
                     this.frame();
                 } else if (!Mac.msgBool(this.window, sel("isMiniaturized")) && !Mac.msgBool(this.nsApp, sel("isHidden"))) {
@@ -181,17 +179,22 @@ public final class MacWindow {
         }
     }
 
-    /// Records widget input and forwards AppKit's pointer and window events. Returns true to quit.
+    /// Records widget input and forwards AppKit's pointer and window events. Key and pointer events for
+    /// another window, such as the About panel, go to AppKit. Returns whether to draw a frame at
+    /// once: pointer moves without a button wait for the next frame on the display's refresh, so
+    /// that a fast mouse does not build the interface for each of its events.
     private boolean handle(MemorySegment event) {
         var type = (int) Mac.msgLong(event, sel("type"));
+        var immediate = true;
         switch (type) {
             case KEY_DOWN -> {
-                if (!Mac.msgBool(this.window, sel("isKeyWindow"))) return false;
+                if (!Mac.msgBool(this.window, sel("isKeyWindow"))) break;
                 var flags = readModifiers(this.input, event);
                 this.input.repeat = Mac.msgBool(event, sel("isARepeat"));
                 if ((flags & COMMAND) != 0) {
+                    // The menu bar takes its shortcuts first, as AppKit would before the content.
+                    if (Mac.msgBool(msg(this.nsApp, sel("mainMenu")), sel("performKeyEquivalent:"), event)) return true;
                     var command = Mac.string(msg(event, sel("charactersIgnoringModifiers")));
-                    if (command.equalsIgnoreCase("q")) return true;
                     this.input.key = switch (command.toLowerCase(java.util.Locale.ROOT)) {
                         case "a" -> Input.Key.SELECT_ALL;
                         case "c" -> Input.Key.COPY;
@@ -206,17 +209,23 @@ public final class MacWindow {
                         this.input.text = Mac.string(msg(event, sel("characters")));
                     }
                 }
-                return false;
+                return true;
             }
             case KEY_UP -> {
-                return false;
+                if (Mac.msgBool(this.window, sel("isKeyWindow"))) return true;
             }
-            case LEFT_DOWN, LEFT_UP, LEFT_DRAGGED, MOVED, ENTERED, EXITED, SCROLL_WHEEL ->
-                    readPointer(this.input, event, type, Mac.msgRect(this.view, sel("bounds")).height());
+            case LEFT_DOWN, LEFT_UP, LEFT_DRAGGED, MOVED, ENTERED, EXITED, SCROLL_WHEEL -> {
+                if (!readPointer(this.input, this.window, event, type,
+                        Mac.msgRect(this.view, sel("bounds")).height())) break;
+                if (type == MOVED || type == ENTERED || type == EXITED) {
+                    this.hoverPending = true;
+                    immediate = false;
+                }
+            }
             default -> {}
         }
         send(this.nsApp, sel("sendEvent:"), event);
-        return false;
+        return immediate;
     }
 
     private static Input.Key key(int code) {
@@ -243,7 +252,9 @@ public final class MacWindow {
         return flags;
     }
 
-    static void readPointer(Input input, MemorySegment event, int type, double contentHeight) {
+    /// Ignore other windows before reading coordinates relative to their content.
+    static boolean readPointer(Input input, MemorySegment window, MemorySegment event, int type, double contentHeight) {
+        if (!msg(event, sel("window")).equals(window)) return false;
         readModifiers(input, event);
         movePointer(input, Mac.msgPoint(event, sel("locationInWindow")), contentHeight);
         switch (type) {
@@ -265,6 +276,7 @@ public final class MacWindow {
             }
             default -> {}
         }
+        return true;
     }
 
     /// Takes a point in window coordinates, with y up from the bottom.
@@ -274,7 +286,7 @@ public final class MacWindow {
     }
 
     private boolean needsFrame() {
-        return this.pendingPresent || this.ui.needsFrame();
+        return this.pendingPresent || this.hoverPending || this.ui.needsFrame();
     }
 
     private void frame() {
@@ -301,12 +313,15 @@ public final class MacWindow {
 
     private void drawFrame() {
         var nowNanos = System.nanoTime();
+        var interval = this.frameInterval();
         if (!this.needsFrame()) {
-            this.nextFrame = nowNanos + FRAME_INTERVAL;
+            this.nextFrame = nowNanos + interval;
         } else {
             var elapsed = nowNanos - this.nextFrame;
-            if (elapsed >= 0) this.nextFrame += (elapsed / FRAME_INTERVAL + 1) * FRAME_INTERVAL;
+            if (elapsed >= 0) this.nextFrame += (elapsed / interval + 1) * interval;
         }
+        // This frame reads the pointer where it is now.
+        this.hoverPending = false;
         var bounds = Mac.msgRect(this.view, sel("bounds"));
         var scale = Mac.msgDouble(this.window, sel("backingScaleFactor"));
         int pw = (int) Math.round(bounds.width() * scale), ph = (int) Math.round(bounds.height() * scale);
@@ -353,6 +368,16 @@ public final class MacWindow {
         this.ui.stats(new Stats(++this.frames, (System.nanoTime() - start) / 1e6, damage.area()));
     }
 
+    /// The refresh interval of the screen the window is on, such as 120 Hz on a ProMotion display.
+    private long frameInterval() {
+        var screen = msg(this.window, sel("screen"));
+        var rate = sel("maximumFramesPerSecond");
+        // macOS before 12 has no rate.
+        var fps = screen.equals(NULL) || !Mac.msgBool(screen, sel("respondsToSelector:"), rate) ? 0
+                : Mac.msgLong(screen, rate);
+        return fps > 0 ? 1_000_000_000L / fps : DEFAULT_FRAME_INTERVAL;
+    }
+
     private void updateAppearance() {
         var next = this.ui.appearance();
         if (next == this.nativeAppearance) return;
@@ -361,11 +386,8 @@ public final class MacWindow {
             case LIGHT -> "NSAppearanceNameAqua";
             case DARK -> "NSAppearanceNameDarkAqua";
         };
-        try (var arena = Arena.ofConfined()) {
-            var appearance = name == null ? NULL : msg(cls("NSAppearance"), sel("appearanceNamed:"),
-                    msg(cls("NSString"), sel("stringWithUTF8String:"), arena.allocateFrom(name)));
-            send(this.window, sel("setAppearance:"), appearance);
-        }
+        var appearance = name == null ? NULL : msg(cls("NSAppearance"), sel("appearanceNamed:"), Mac.nsString(name));
+        send(this.window, sel("setAppearance:"), appearance);
         this.nativeAppearance = next;
     }
 

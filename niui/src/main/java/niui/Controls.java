@@ -428,10 +428,50 @@ final class Controls {
     }
 
     /// A read-only bar as wide as its column, filled to `fraction`.
-    void progress(double fraction) {
+    void progress(double fraction, int color) {
         var theme = this.painter.theme();
         var r = this.layout.place(this.layout.availableWidth(), 8);
         this.painter.fill(r, 4, theme.border());
-        this.painter.fill(new Rect(r.x(), r.y(), (float) (r.w() * fraction(fraction)), r.h()), 4, theme.accent());
+        this.painter.fill(new Rect(r.x(), r.y(), (float) (r.w() * fraction(fraction)), r.h()), 4, color);
+    }
+
+    /// Stars with one Tab stop. Left, Right, Home and End change the rating; the pointer previews
+    /// the stars it would choose.
+    int rating(int value, int max) {
+        final float star = 20, gap = 4;
+        var current = Math.clamp(value, 0, max);
+        var theme = this.painter.theme();
+        var area = this.layout.place(Math.min(this.layout.availableWidth(), max * star + (max - 1) * gap), star);
+        if (area.w() < max * star + (max - 1) * gap) {
+            this.interaction.skipHit();
+            return current;
+        }
+        var hit = this.interaction.hit(area, true, false);
+        var input = this.interaction.input();
+        var next = current;
+        if (hit.focused() && input.key != null) {
+            next = switch (input.key) {
+                case LEFT -> Math.max(Math.min(current, 1), current - 1);
+                case RIGHT -> Math.min(max, current + 1);
+                case HOME -> 1;
+                case END -> max;
+                default -> current;
+            };
+        }
+        var shown = current;
+        for (var i = 0; i < max; i++) {
+            var bounds = new Rect(area.x() + i * (star + gap), area.y(), star, star);
+            if (hit.hover() && this.interaction.containsPointer(bounds)) {
+                shown = i + 1;
+                if (hit.captured() && this.interaction.containsPress(bounds) && input.released) next = i + 1;
+            }
+        }
+        var on = Tone.WARNING.solid(theme);
+        for (var i = 0; i < max; i++) {
+            this.painter.icon(new Rect(area.x() + i * (star + gap), area.y(), star, star), Icons.STAR,
+                    i < shown ? on : theme.border());
+        }
+        this.ring(area, 4, hit);
+        return next;
     }
 }

@@ -21,6 +21,25 @@ public final class Ui {
     /// @param value display value
     public record Detail(String label, String value) {}
 
+    /// One event of a timeline.
+    /// @param title name of the event
+    /// @param description muted text under the name, such as its time, or an empty string to omit it
+    /// @param tone color of the dot or icon
+    /// @param icon icon in place of the dot, or `null` for a dot
+    public record TimelineItem(String title, String description, Tone tone, Icon icon) {
+        /// Requires a title, a description and a tone.
+        public TimelineItem {
+            Objects.requireNonNull(title);
+            Objects.requireNonNull(description);
+            Objects.requireNonNull(tone);
+        }
+
+        /// An event with a neutral dot.
+        /// @param title name of the event
+        /// @param description muted text under the name, or an empty string to omit it
+        public TimelineItem(String title, String description) { this(title, description, Tone.NEUTRAL, null); }
+    }
+
     /// Events from a single-line text field.
     /// @param changed whether the text changed
     /// @param submitted whether the focused field received a non-repeated Enter press
@@ -599,7 +618,13 @@ public final class Ui {
 
     /// A read-only bar as wide as its column, filled to `fraction`.
     /// @param fraction completion fraction from 0 to 1
-    public void progress(double fraction) { this.controls.progress(fraction); }
+    public void progress(double fraction) { this.controls.progress(fraction, this.theme().accent()); }
+
+    /// A read-only bar filled in the color of `tone`, such as for a quota almost used up or a job
+    /// that failed. Say what the color means in words as well.
+    /// @param fraction completion fraction from 0 to 1
+    /// @param tone status indicated by the fill color
+    public void progress(double fraction, Tone tone) { this.controls.progress(fraction, tone.solid(this.theme())); }
 
     /// A read-only label with a tinted background.
     /// @param text badge label
@@ -621,11 +646,28 @@ public final class Ui {
     public void kbd(String shortcut) { this.indicators.key(shortcut); }
 
     /// Shows a rotating indicator for work of unknown duration.
-    public void spinner() { this.indicators.ring(this.animations.phase(0.9), true); }
+    public void spinner() { this.indicators.ring(this.animations.step(0.9, Indicators.DOTS), true); }
 
     /// Shows completion as a circular arc.
     /// @param fraction completion fraction from 0 to 1
-    public void progressRing(double fraction) { this.indicators.ring(Controls.fraction(fraction), false); }
+    public void progressRing(double fraction) { this.indicators.ring((int) (Controls.fraction(fraction) * Indicators.DOTS), false); }
+
+    /// Shows completion as a circular arc in the color of `tone`.
+    /// @param fraction completion fraction from 0 to 1
+    /// @param tone status indicated by the color
+    public void progressRing(double fraction, Tone tone) {
+        this.indicators.ring((int) (Controls.fraction(fraction) * Indicators.DOTS), false, tone.solid(this.theme()));
+    }
+
+    /// Stars to click, or to set with Left, Right, Home and End. The pointer previews the stars it
+    /// would choose.
+    /// @param value number of chosen stars, or 0 while not rated
+    /// @param max number of stars, at least one
+    /// @return the updated number of chosen stars
+    public int rating(int value, int max) {
+        if (max < 1) throw new IllegalArgumentException("A rating needs at least one star");
+        return this.interaction.group(() -> this.interaction.value(value, this.controls.rating(value, max)));
+    }
 
     /// Shows a moving bar for work of unknown duration.
     public void indeterminateProgress() { this.indicators.indeterminateProgress(this.animations.phase(1.2)); }
@@ -814,10 +856,22 @@ public final class Ui {
     /// @param rowKey maps a zero-based row index to a stable, unique key
     /// @return the updated selected zero-based row index, or `-1` for none
     public int table(String[] columns, List<List<String>> rows, int selected, IntFunction<?> rowKey) {
+        return this.table(columns, rows, selected, rowKey, "No rows");
+    }
+
+    /// A compact table that shows `empty` under the header while it has no rows.
+    /// @param columns column headings
+    /// @param rows cell text grouped by row
+    /// @param selected selected zero-based row index, or `-1` for none
+    /// @param rowKey maps a zero-based row index to a stable, unique key
+    /// @param empty text shown while there are no rows, such as "No results"
+    /// @return the updated selected zero-based row index, or `-1` for none
+    public int table(String[] columns, List<List<String>> rows, int selected, IntFunction<?> rowKey, String empty) {
+        Objects.requireNonNull(empty);
         return this.interaction.group(() -> {
             var next = new int[] {selected};
-            this.column(this.availableWidth(), 0, () ->
-                    next[0] = DataViews.table(this, this.layout, this.painter, this.interaction, columns, rows, selected, rowKey));
+            this.column(this.availableWidth(), 0, () -> next[0] = DataViews.table(this, this.layout, this.painter,
+                    this.interaction, columns, rows, selected, rowKey, empty));
             return this.interaction.value(selected, next[0]);
         });
     }
@@ -851,4 +905,26 @@ public final class Ui {
     /// Displays a sequence of property names and values.
     /// @param details entries in display order
     public void descriptionList(List<Detail> details) { DataViews.details(this, details); }
+
+    /// A figure with a small label over it, such as one of a row at the top of a dashboard. The
+    /// application formats the number.
+    /// @param label name of the figure
+    /// @param value formatted figure
+    public void statistic(String label, String value) { this.statistic(label, value, "", "", Tone.NEUTRAL); }
+
+    /// A labeled figure followed by its unit and how it changed. The application chooses the
+    /// tone: a rise is good for revenue and bad for errors.
+    /// @param label name of the figure
+    /// @param value formatted figure
+    /// @param unit muted text after the figure, or an empty string to omit it
+    /// @param change text after the unit saying how the figure changed, or an empty string to omit it
+    /// @param tone color of the change
+    public void statistic(String label, String value, String unit, String change, Tone tone) {
+        DataViews.statistic(this, this.layout, this.painter, Objects.requireNonNull(label), Objects.requireNonNull(value),
+                Objects.requireNonNull(unit), Objects.requireNonNull(change), Objects.requireNonNull(tone));
+    }
+
+    /// Events in time order, such as a history or an activity log, joined by a line.
+    /// @param items events in display order
+    public void timeline(List<TimelineItem> items) { DataViews.timeline(this, this.layout, this.painter, items); }
 }

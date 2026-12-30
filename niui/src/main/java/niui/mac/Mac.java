@@ -47,6 +47,13 @@ final class Mac {
         return new String(bytes.reinterpret(length).toArray(JAVA_BYTE), StandardCharsets.UTF_8);
     }
 
+    /// An autoreleased `NSString` with a copy of `value`.
+    static MemorySegment nsString(String value) {
+        try (var a = Arena.ofConfined()) {
+            return msg(cls("NSString"), sel("stringWithUTF8String:"), a.allocateFrom(value));
+        }
+    }
+
     static MemorySegment cls(String name) {
         try (var a = Arena.ofConfined()) {
             return (MemorySegment) Fn.P_P.invokeExact(Sym.objc_getClass, a.allocateFrom(name));
@@ -91,6 +98,10 @@ final class Mac {
         try { return (MemorySegment) Fn.P_PPP.invokeExact(Sym.objc_msgSend, self, sel, arg); } catch (Throwable t) { throw fail(t); }
     }
 
+    static MemorySegment msg(MemorySegment self, MemorySegment sel, int arg) {
+        try { return (MemorySegment) Fn.P_PPI.invokeExact(Sym.objc_msgSend, self, sel, arg); } catch (Throwable t) { throw fail(t); }
+    }
+
     static MemorySegment msg(MemorySegment self, MemorySegment sel, double arg) {
         try { return (MemorySegment) Fn.P_PPD.invokeExact(Sym.objc_msgSend, self, sel, arg); } catch (Throwable t) { throw fail(t); }
     }
@@ -132,6 +143,10 @@ final class Mac {
         try { Fn.V_PPP.invokeExact(Sym.objc_msgSend, self, sel, arg); } catch (Throwable t) { throw fail(t); }
     }
 
+    static void send(MemorySegment self, MemorySegment sel, MemorySegment arg, boolean flag) {
+        try { Fn.V_PPPB.invokeExact(Sym.objc_msgSend, self, sel, arg, (byte) (flag ? 1 : 0)); } catch (Throwable t) { throw fail(t); }
+    }
+
     static void send(MemorySegment self, MemorySegment sel, boolean arg) {
         try { Fn.V_PPB.invokeExact(Sym.objc_msgSend, self, sel, (byte) (arg ? 1 : 0)); } catch (Throwable t) { throw fail(t); }
     }
@@ -152,12 +167,20 @@ final class Mac {
         try { return (long) Fn.J_PPJ.invokeExact(Sym.objc_msgSend, self, sel, arg); } catch (Throwable t) { throw fail(t); }
     }
 
+    static int msgInt(MemorySegment self, MemorySegment sel) {
+        try { return (int) Fn.I_PP.invokeExact(Sym.objc_msgSend, self, sel); } catch (Throwable t) { throw fail(t); }
+    }
+
     static int msgShort(MemorySegment self, MemorySegment sel) {
         try { return ((short) Fn.S_PP.invokeExact(Sym.objc_msgSend, self, sel)) & 0xFFFF; } catch (Throwable t) { throw fail(t); }
     }
 
     static boolean msgBool(MemorySegment self, MemorySegment sel) {
         try { return (byte) Fn.B_PP.invokeExact(Sym.objc_msgSend, self, sel) != 0; } catch (Throwable t) { throw fail(t); }
+    }
+
+    static boolean msgBool(MemorySegment self, MemorySegment sel, MemorySegment arg) {
+        try { return (byte) Fn.B_PPP.invokeExact(Sym.objc_msgSend, self, sel, arg) != 0; } catch (Throwable t) { throw fail(t); }
     }
 
     static double msgDouble(MemorySegment self, MemorySegment sel) {
@@ -195,6 +218,15 @@ final class Mac {
         try {
             return (MemorySegment) Fn.P_PPJPPB.invokeExact(Sym.objc_msgSend, app,
                     sel("nextEventMatchingMask:untilDate:inMode:dequeue:"), -1L, until, Sym.NSDefaultRunLoopMode, (byte) 1);
+        } catch (Throwable t) { throw fail(t); }
+    }
+
+    /// An event of `type` with no location, window or data, such as one that only wakes the event loop.
+    static MemorySegment applicationEvent(long type) {
+        try (var a = Arena.ofConfined()) {
+            return (MemorySegment) Fn.P_PPJ_POINT_JDJPSJJ.invokeExact(Sym.objc_msgSend, cls("NSEvent"),
+                    sel("otherEventWithType:location:modifierFlags:timestamp:windowNumber:context:subtype:data1:data2:"),
+                    type, doubles(a, 0, 0), 0L, 0.0, 0L, NULL, (short) 0, 0L, 0L);
         } catch (Throwable t) { throw fail(t); }
     }
 
