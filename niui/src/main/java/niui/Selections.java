@@ -85,8 +85,8 @@ final class Selections {
     }
 
     static boolean disclosureRow(Ui ui, String label, boolean expanded) {
-        return ui.navItem(label, expanded ? Icons.CHEVRON_DOWN : Icons.CHEVRON_RIGHT,
-                ui.theme().muted(), "", expanded);
+        var icon = expanded ? Icons.CHEVRON_DOWN : Icons.CHEVRON_RIGHT;
+        return ui.navItem(label, "", new Ui.LeadingGraphic.Glyph(icon, ui.theme().muted()), "", expanded);
     }
 
     static boolean disclosure(Ui ui, String title, boolean open, Runnable contents) {
@@ -116,7 +116,8 @@ final class Selections {
         var before = state.date();
         ui.key(state, () -> {
             var label = before == null ? "Choose a date" : before.toString();
-            if (ui.navItem(label, Icons.CALENDAR, ui.theme().muted(), "", state.open)) state.open = !state.open;
+            var graphic = new Ui.LeadingGraphic.Glyph(Icons.CALENDAR, ui.theme().muted());
+            if (ui.navItem(label, "", graphic, "", state.open)) state.open = !state.open;
             if (!state.open) return;
             ui.row().gap(6).children(() -> {
                 var canGoBack = state.month.getYear() > Year.MIN_VALUE || state.month.getMonthValue() > 1;

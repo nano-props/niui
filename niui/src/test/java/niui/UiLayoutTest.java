@@ -70,6 +70,23 @@ final class UiLayoutTest extends UiTestSupport {
         assertEquals(32, this.ui.commands().getLast().x());
     }
 
+    @Test
+    void navigationGraphicsShareTheLeadingSlot() {
+        var bitmap = Bitmap.fromArgb(2, 1, new int[] {0xFFFFFFFF, 0xFFFFFFFF});
+        this.frame(ui -> {
+            ui.navItem("Bitmap", "", new Ui.LeadingGraphic.Image(bitmap), "", false);
+            ui.navItem("Glyph", "", new Ui.LeadingGraphic.Glyph(Icons.CALENDAR, ui.theme().text()), "", false);
+        });
+        var commands = this.ui.commands().stream().map(UiLayoutTest::unclip).toList();
+        var image = commands.stream().filter(Cmd.Image.class::isInstance).map(Cmd.Image.class::cast)
+                .findFirst().orElseThrow();
+        var glyph = commands.stream().filter(Cmd.Glyph.class::isInstance).map(Cmd.Glyph.class::cast)
+                .findFirst().orElseThrow();
+        assertEquals(glyph.x(), image.x());
+        assertEquals(glyph.w(), image.w());
+        assertEquals(image.w() / 2, image.h());
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"switch", "checkbox", "radio"})
     void narrowingAControlDoesNotTransferKeyboardActivation(String control) {

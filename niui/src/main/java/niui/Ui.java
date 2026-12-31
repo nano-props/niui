@@ -23,6 +23,24 @@ public final class Ui {
     /// @param value display value
     public record Detail(String label, String value) {}
 
+    /// Artwork in the leading slot of a [#navItem] row.
+    public sealed interface LeadingGraphic {
+        /// An icon drawn in a caller-specified color.
+        /// @param icon icon geometry
+        /// @param color tint in `0xAARRGGBB`
+        record Glyph(Icon icon, int color) implements LeadingGraphic {
+            /// Requires icon geometry.
+            public Glyph { Objects.requireNonNull(icon); }
+        }
+
+        /// A bitmap drawn at its original aspect ratio.
+        /// @param bitmap image retained across frames
+        record Image(Bitmap bitmap) implements LeadingGraphic {
+            /// Requires a bitmap.
+            public Image { Objects.requireNonNull(bitmap); }
+        }
+    }
+
     /// One event of a timeline.
     /// @param title name of the event
     /// @param description muted text under the name, such as its time, or an empty string to omit it
@@ -626,30 +644,18 @@ public final class Ui {
     /// @param selected current selection state
     /// @return whether the user activated this item
     public boolean navItem(String label, boolean selected) {
-        return this.navItem(label, null, this.theme().text(), "", selected);
-    }
-
-    /// Shows a navigation item with an optional icon and trailing value.
-    /// @param label navigation label
-    /// @param icon leading icon, or null
-    /// @param iconColor icon color in `0xAARRGGBB`
-    /// @param detail trailing value, or an empty string
-    /// @param selected whether the item is active
-    /// @return whether the user activated the item
-    public boolean navItem(String label, @Nullable Icon icon, int iconColor, String detail, boolean selected) {
-        return this.navItem(label, "", icon, iconColor, detail, selected);
+        return this.navItem(label, "", null, "", selected);
     }
 
     /// A selectable row that grows to fit its wrapped subtitle.
     /// @param label navigation label
     /// @param subtitle secondary text, or an empty string
-    /// @param icon leading icon, or `null`
-    /// @param iconColor icon color in `0xAARRGGBB`
+    /// @param graphic leading artwork, or `null`
     /// @param detail trailing value, or an empty string
     /// @param selected whether the item is active
     /// @return whether the item was activated
-    public boolean navItem(String label, String subtitle, @Nullable Icon icon, int iconColor, String detail, boolean selected) {
-        return this.controls.navItem(label, subtitle, icon, iconColor, detail, selected);
+    public boolean navItem(String label, String subtitle, @Nullable LeadingGraphic graphic, String detail, boolean selected) {
+        return this.controls.navItem(label, subtitle, graphic, detail, selected);
     }
 
     /// Shows a checkbox beside its label.

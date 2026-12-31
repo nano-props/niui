@@ -244,14 +244,14 @@ final class Controls {
     }
 
     /// A full-width option for navigation. Returns true when activated.
-    boolean navItem(String label, String subtitle, @Nullable Icon icon, int iconColor, String detail, boolean selected) {
+    boolean navItem(String label, String subtitle, Ui.@Nullable LeadingGraphic graphic, String detail, boolean selected) {
         var theme = this.painter.theme();
         var metrics = theme.metrics();
         var width = this.layout.availableWidth();
         var padding = Math.min(metrics.spacing() + 3, width / 4);
         var iconSize = metrics.controlHeight() / 2;
-        var hasIcon = icon != null && width >= iconSize + 2 * padding;
-        var leading = hasIcon ? padding + iconSize + metrics.spacing() : padding;
+        var visibleGraphic = width >= iconSize + 2 * padding ? graphic : null;
+        var leading = visibleGraphic == null ? padding : padding + iconSize + metrics.spacing();
         var subtitleWidth = Math.max(0, width - leading - padding);
         var lines = subtitle.isEmpty() ? List.<String>of() : this.painter.wrap(subtitle, subtitleWidth, 12, false);
         var lineHeights = new float[lines.size()];
@@ -266,7 +266,13 @@ final class Controls {
         this.ring(bounds, metrics.controlRadius(), hit);
         var fill = selected ? theme.selection() : hit.held() ? theme.pressed() : hit.hover() ? theme.hover() : 0;
         this.painter.fill(bounds, metrics.controlRadius(), fill);
-        if (hasIcon) this.painter.icon(new Rect(bounds.x() + padding, bounds.y(), iconSize, lineHeight), icon, iconColor);
+        if (visibleGraphic != null) {
+            var slot = new Rect(bounds.x() + padding, bounds.y(), iconSize, lineHeight);
+            switch (visibleGraphic) {
+                case Ui.LeadingGraphic.Glyph(var icon, var color) -> this.painter.icon(slot, icon, color);
+                case Ui.LeadingGraphic.Image(var bitmap) -> this.painter.image(slot, bitmap);
+            }
+        }
         detail = this.painter.fit(detail, Math.min(bounds.w() * 0.35f,
                 Math.max(0, bounds.w() - leading - padding)), 12, true);
         var detailWidth = this.painter.measure(detail, 12, true).width();
