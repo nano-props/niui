@@ -10,6 +10,9 @@ import niui.icons.Icon;
 
 /// Measures text and records drawing commands for the host.
 final class Painter {
+    // Reserves the background command before laying out the children.
+    private static final Cmd.Box EMPTY_BOX = new Cmd.Box(0, 0, 0, 0, 0, 0, 0, 0);
+
     private final Fonts fonts;
     private final List<Cmd> commands = new ArrayList<>();
     private Theme theme = Theme.LIGHT;
@@ -89,7 +92,7 @@ final class Painter {
 
     Rect container(ContainerStyle style, Supplier<Rect> layout) {
         var index = this.commands.size();
-        this.commands.add(null);
+        this.commands.add(EMPTY_BOX);
         var r = layout.get();
         this.commands.set(index, new Cmd.Box(r.x(), r.y(), r.w(), r.h(), style.radius(),
                 style.background(), style.border(), style.border() == 0 ? 0 : 1));

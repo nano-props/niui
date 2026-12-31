@@ -2,6 +2,7 @@ package niui;
 
 import java.util.Objects;
 import niui.Layout.Rect;
+import org.jspecify.annotations.Nullable;
 
 /// A short status notification. Only the latest message is shown.
 final class Toasts {
@@ -9,7 +10,7 @@ final class Toasts {
 
     private record Notice(String message, Tone tone, long expires, Object motionKey) {}
 
-    private Notice notice;
+    private @Nullable Notice notice;
 
     void show(String message, Tone tone, Animations motion) {
         var key = new Object();

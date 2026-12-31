@@ -1,14 +1,15 @@
 package niui;
 
 import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 
-/// Application-owned value and caret for a single-line text field.
-public final class TextFieldState {
+/// Editing snapshot and caret geometry for a single-line text field.
+final class TextFieldState {
     private String text;
     int caret;
     int anchor;
     boolean secondary;
-    private TextCarets visualCarets;
+    private @Nullable TextCarets visualCarets;
     float offset;
 
     /// Places the caret at the end of the initial value.
@@ -23,10 +24,21 @@ public final class TextFieldState {
     /// Removes CR and LF, clears the selection and moves the caret to the end.
     /// @param text replacement text
     public void text(String text) {
-        this.text = Objects.requireNonNull(text).replace("\r", "").replace("\n", "");
+        this.text = singleLine(text);
         this.setCaret(this.text.length());
         this.visualCarets = null;
         this.offset = 0;
+    }
+
+    void sync(String value) {
+        if (!this.text.equals(value)) {
+            var cleaned = singleLine(value);
+            if (!this.text.equals(cleaned)) this.text(cleaned);
+        }
+    }
+
+    private static String singleLine(String value) {
+        return Objects.requireNonNull(value).replace("\r", "").replace("\n", "");
     }
 
     void replace(int start, int end, String text) {

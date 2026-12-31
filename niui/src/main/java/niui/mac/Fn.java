@@ -12,6 +12,7 @@ import java.lang.foreign.Linker;
 import java.lang.foreign.MemoryLayout;
 import java.lang.foreign.StructLayout;
 import java.lang.invoke.MethodHandle;
+import org.jspecify.annotations.Nullable;
 
 /// Downcall handles without a target address, one per C signature. The target is the first
 /// argument of every call.
@@ -32,7 +33,7 @@ final class Fn {
 
     private static final Linker LINKER = Linker.nativeLinker();
 
-    private static MethodHandle of(MemoryLayout ret, MemoryLayout... args) {
+    private static MethodHandle of(@Nullable MemoryLayout ret, MemoryLayout... args) {
         return LINKER.downcallHandle(ret == null ? FunctionDescriptor.ofVoid(args) : FunctionDescriptor.of(ret, args));
     }
 

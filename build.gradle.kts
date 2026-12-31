@@ -3,7 +3,7 @@ plugins {
 }
 
 val publicationGroup = "io.github.cbdyzj"
-val releaseVersion = "0.0.5"
+val releaseVersion = "0.0.6"
 val stagingDirectory = layout.buildDirectory.dir("staging")
 val modules = mapOf(
     ":niui" to "An immediate-mode Java UI library for macOS on Apple silicon.",
@@ -11,6 +11,10 @@ val modules = mapOf(
 )
 
 subprojects {
+    repositories {
+        mavenCentral()
+    }
+
     tasks.withType<JavaCompile>().configureEach {
         options.release = 25
         options.encoding = "UTF-8"
@@ -28,10 +32,6 @@ configure(modules.keys.map { project(it) }) {
     extensions.configure<JavaPluginExtension> {
         withSourcesJar()
         withJavadocJar()
-    }
-
-    repositories {
-        mavenCentral()
     }
 
     tasks.withType<Jar>().configureEach {

@@ -17,6 +17,7 @@ import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.nio.charset.StandardCharsets;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 
 /// The shared `NSApplication`: the application menu macOS shows in the menu bar, and a delegate
 /// that turns quitting into a request the window loop handles.
@@ -48,7 +49,7 @@ final class MacApplication {
     // AppKit calls the delegate on the main thread, where the window loop reads these.
     private static MemorySegment delegate = NULL;
     private static boolean menuInstalled, quitRequested;
-    private static Throwable failure;
+    private static @Nullable Throwable failure;
 
     /// Prepares the shared application to show a window: a regular app in the Dock, with the
     /// delegate and the application menu. Call on the main thread.
@@ -129,7 +130,7 @@ final class MacApplication {
     }
 
     /// A menu item sent to the first responder. A key with no `modifiers` takes Command.
-    private static MemorySegment item(String title, String action, String key, long modifiers) {
+    private static MemorySegment item(String title, @Nullable String action, String key, long modifiers) {
         var item = msg(cls("NSMenuItem"), sel("new"));
         send(item, sel("setTitle:"), nsString(title));
         if (action != null) send(item, sel("setAction:"), sel(action));

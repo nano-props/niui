@@ -15,10 +15,50 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 final class UiPopupTest extends UiTestSupport {
     @Test
+    void dialogCentersOnFirstBuildAndTracksContentAndWindowHeight() {
+        var dialog = new Object();
+        var extra = new float[] {0};
+        var saved = new int[1];
+        App app = ui -> ui.dialog(dialog, "Settings", () -> {
+            ui.space(extra[0]);
+            if (ui.button("Save", ButtonVariant.PRIMARY)) saved[0]++;
+        });
+        this.ui.openDialog(dialog);
+        this.frame(app);
+        var initial = this.dialogPanel();
+        assertEquals(240f, 2 * initial.y() + initial.h());
+
+        extra[0] = 36;
+        this.frame(app);
+        var resized = this.dialogPanel();
+        assertEquals(initial.y() - 18, resized.y());
+        assertEquals(240f, 2 * resized.y() + resized.h());
+
+        assertTrue(this.ui.build(app, this.input, 200, 320));
+        assertEquals(320f, 2 * this.dialogPanel().y() + resized.h());
+        var button = this.ui.commands().stream()
+                .filter(command -> command instanceof Cmd.Text text && text.text().equals("Save"))
+                .findFirst().orElseThrow();
+        this.input.mouseX = button.x() + button.w() / 2;
+        this.input.mouseY = button.y() + button.h() / 2;
+        this.input.pressed = this.input.down = true;
+        assertTrue(this.ui.build(app, this.input, 200, 320));
+        this.input.down = false;
+        this.input.released = true;
+        assertTrue(this.ui.build(app, this.input, 200, 320));
+        assertEquals(1, saved[0]);
+        assertTrue(this.ui.isDialogOpen(dialog));
+    }
+
+    private Cmd.Box dialogPanel() {
+        return (Cmd.Box) this.ui.commands().get(1);
+    }
+
+    @Test
     void selectFadesInAndOut() {
         var choices = ChoiceList.of("Light", "Dark");
         var selection = new SelectState(0);
-        App app = ui -> ui.select(selection, "Appearance", choices);
+        App app = ui -> ui.choose(selection, "Appearance", choices, false);
         this.ui.buildAt(app, this.input, 420, 240, 0);
         this.tab(app, false);
         this.input.key = Input.Key.ENTER;
@@ -49,7 +89,7 @@ final class UiPopupTest extends UiTestSupport {
     void pointerOpenedSelectKeepsTheCurrentValueAndDoesNotShadeTheFirstOption() {
         var choices = ChoiceList.of("简体中文", "English", "日本語", "한국어");
         var selection = new SelectState(3);
-        App app = ui -> ui.select(selection, "Language", choices);
+        App app = ui -> ui.choose(selection, "Language", choices, false);
         this.ui.reducedMotion(true);
         assertTrue(this.ui.build(app, this.input, 420, 240));
         assertTrue(this.ui.commands().stream().anyMatch(command -> command instanceof Cmd.Box box && box.w() == 420));
@@ -71,7 +111,7 @@ final class UiPopupTest extends UiTestSupport {
     void keyboardStartsAtTheSelectedRowEvenWhenItIsBelowTheInitialViewport() {
         var choices = new ChoiceList(java.util.stream.IntStream.range(0, 24).mapToObj(Integer::toString).toList());
         var selection = new SelectState(19);
-        App app = ui -> ui.select(selection, "Choose", choices);
+        App app = ui -> ui.choose(selection, "Choose", choices, false);
         this.frame(app);
         this.tab(app, false);
         this.input.key = Input.Key.ENTER;
@@ -87,7 +127,7 @@ final class UiPopupTest extends UiTestSupport {
     void selectUsesAnchoredMenuAndKeyboard() {
         var selection = new SelectState(-1);
         var choices = ChoiceList.of("Markdown", "Plain text");
-        App app = ui -> ui.select(selection, "Format", choices);
+        App app = ui -> ui.choose(selection, "Format", choices, false);
         this.frame(app);
         this.tab(app, false);
         this.input.key = Input.Key.ENTER;
@@ -106,7 +146,7 @@ final class UiPopupTest extends UiTestSupport {
         var changes = new int[1];
         this.frame(ui -> {
             ui.text("Selection " + selection.index());
-            if (ui.select(selection, "Format", choices)) changes[0]++;
+            if (ui.choose(selection, "Format", choices, false)) changes[0]++;
         });
         assertEquals(-1, selection.index());
         assertEquals(1, changes[0]);
@@ -115,10 +155,20 @@ final class UiPopupTest extends UiTestSupport {
     }
 
     @Test
+    void selectSettlesWhenTheAppKeepsAnIndexOutsideTheCurrentChoices() {
+        var choices = ChoiceList.of("Markdown");
+        var key = new Object();
+        App app = ui -> assertEquals(-1, ui.select(key, 1, "Choose a format", choices));
+
+        assertTrue(this.ui.build(app, this.input, 420, 240));
+        assertFalse(this.ui.needsFrame());
+    }
+
+    @Test
     void searchableChoiceFiltersAndReturnsOriginalIndex() {
         var selection = new SelectState(-1);
         var choices = ChoiceList.of("Markdown", "Plain text", "PDF");
-        App app = ui -> ui.comboBox(selection, "Format", choices);
+        App app = ui -> ui.choose(selection, "Format", choices, true);
         this.frame(app);
         this.tab(app, false);
         this.input.key = Input.Key.ENTER;
@@ -217,8 +267,8 @@ final class UiPopupTest extends UiTestSupport {
         var choices = ChoiceList.of("Copy package", "Update package");
         var picked = new ArrayList<Integer>();
         var backgroundClicks = new int[1];
-        App app = ui -> ui.container(100, 20, ContainerStyle.column(), () -> {
-            var action = ui.contextMenu("package", 32, choices, () -> {
+        App app = ui -> ui.container(ContainerStyle.column()).width(100).height(20).children(() -> {
+            var action = ui.contextMenu("package", choices, () -> {
                 if (ui.button("Package", ButtonVariant.GHOST)) backgroundClicks[0]++;
             });
             if (action >= 0) picked.add(action);
@@ -283,8 +333,8 @@ final class UiPopupTest extends UiTestSupport {
         var second = ChoiceList.of("Copy second");
         var picked = new ArrayList<String>();
         App app = ui -> {
-            if (ui.contextMenu("first", 20, first, () -> {}) >= 0) picked.add("first");
-            if (ui.contextMenu("second", 150, second, () -> {}) >= 0) picked.add("second");
+            if (ui.contextMenu("first", first, () -> ui.space(20)) >= 0) picked.add("first");
+            if (ui.contextMenu("second", second, () -> ui.space(150)) >= 0) picked.add("second");
         };
         this.ui.reducedMotion(true);
         this.frame(app);
@@ -411,7 +461,7 @@ final class UiPopupTest extends UiTestSupport {
     void compactComboBoxKeepsChoicesReachable() {
         var selection = new SelectState(-1);
         var items = ChoiceList.of("One", "Two");
-        App app = ui -> ui.comboBox(selection, "Choose", items);
+        App app = ui -> ui.choose(selection, "Choose", items, true);
         assertTrue(this.ui.build(app, this.input, 300, 92));
         for (var key : List.of(Input.Key.TAB, Input.Key.ENTER, Input.Key.DOWN, Input.Key.ENTER)) {
             this.input.key = key;
@@ -422,8 +472,8 @@ final class UiPopupTest extends UiTestSupport {
 
     @Test
     void popupDismissalRestoresFocusToItsDialog() {
-        var dialog = new DialogState();
-        dialog.open();
+        var dialog = new Object();
+        this.ui.openDialog(dialog);
         var invoked = new ArrayList<Integer>();
         var items = ChoiceList.of("Run");
         App app = ui -> ui.dialog(dialog, "Dialog", () -> {
@@ -436,7 +486,7 @@ final class UiPopupTest extends UiTestSupport {
         this.frame(app);
         this.input.key = Input.Key.ESCAPE;
         this.frame(app);
-        assertTrue(dialog.isOpen());
+        assertTrue(this.ui.isDialogOpen(dialog));
         assertTrue(invoked.isEmpty());
 
         this.input.key = Input.Key.ENTER;
@@ -444,7 +494,7 @@ final class UiPopupTest extends UiTestSupport {
         this.input.key = Input.Key.ENTER;
         this.frame(app);
         assertEquals(List.of(0), invoked);
-        assertTrue(dialog.isOpen());
+        assertTrue(this.ui.isDialogOpen(dialog));
     }
 
     private static Cmd unclip(Cmd command) {

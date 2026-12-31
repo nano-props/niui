@@ -16,6 +16,7 @@ import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.util.HashMap;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 
 /// Receives AppKit window notifications: resizes, even inside Cocoa's modal event tracking loop,
 /// and changes of whether the window can be seen.
@@ -33,10 +34,10 @@ final class WindowDelegate implements AutoCloseable {
     private final MemorySegment window;
     private final MemorySegment delegate;
     private final Runnable render;
-    private final WindowButtons buttons;
-    private Throwable failure;
+    private final @Nullable WindowButtons buttons;
+    private @Nullable Throwable failure;
 
-    WindowDelegate(MemorySegment window, Runnable render, WindowButtons buttons) {
+    WindowDelegate(MemorySegment window, Runnable render, @Nullable WindowButtons buttons) {
         this.window = window;
         this.render = render;
         this.buttons = buttons;

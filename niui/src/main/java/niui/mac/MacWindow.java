@@ -11,6 +11,7 @@ import java.io.UncheckedIOException;
 import java.lang.foreign.MemorySegment;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Objects;
 import niui.App;
 import niui.Cmd;
 import niui.Input;
@@ -20,6 +21,7 @@ import niui.Niui.WindowStyle;
 import niui.Stats;
 import niui.Theme;
 import niui.Ui;
+import org.jspecify.annotations.Nullable;
 
 /// A Cocoa window driven by its own event loop: wait for an event, pass it to AppKit, build the
 /// interface, and present only what changed. Waiting blocks, so an idle window does no work.
@@ -38,16 +40,16 @@ public final class MacWindow {
     /// The frame interval when the window is on no screen, or its screen gives no refresh rate.
     private static final long DEFAULT_FRAME_INTERVAL = 1_000_000_000L / 60;
     /// Writes each presented frame to this PNG path. `%d` in it becomes the frame number.
-    private static final String SNAPSHOT = System.getenv("NIUI_SNAPSHOT");
+    private static final @Nullable String SNAPSHOT = System.getenv("NIUI_SNAPSHOT");
 
     private final App app;
     private final MacText text;
-    private Rasterizer rasterizer;
+    private @Nullable Rasterizer rasterizer;
     private final Ui ui;
     private final Input input = new Input();
     private final MemorySegment nsApp, window, view, distantFuture, workspace;
     private final Presenter presenter;
-    private final WindowButtons windowButtons;
+    private final @Nullable WindowButtons windowButtons;
     private int width, height;
     private double scale;
     private List<Cmd> previous = List.of();
@@ -231,7 +233,7 @@ public final class MacWindow {
         return immediate;
     }
 
-    private static Input.Key key(int code) {
+    private static Input.@Nullable Key key(int code) {
         return switch (code) {
             case 48 -> Input.Key.TAB;
             case 49 -> Input.Key.SPACE;
@@ -354,7 +356,8 @@ public final class MacWindow {
         var nextTheme = this.ui.theme();
         var nextFlashing = this.ui.highlightRepaints();
         var full = this.fullPaint || !nextTheme.equals(this.theme) || this.flashing && !nextFlashing;
-        var damage = full ? Region.of(this.rasterizer.viewport()) : this.rasterizer.damage(this.previous, now);
+        var rasterizer = Objects.requireNonNull(this.rasterizer);
+        var damage = full ? Region.of(rasterizer.viewport()) : rasterizer.damage(this.previous, now);
         if (damage.isEmpty()) {
             this.pendingPresent = false;
             return;
@@ -365,7 +368,7 @@ public final class MacWindow {
                 ? 0x30000000 | (Integer.rotateLeft(0x00E0408F, (int) (this.frames % 3) * 8) & 0xFFFFFF)
                 : 0;
         this.pendingPresent = !this.presenter.present(damage, (surface, repaint) -> {
-            this.rasterizer.draw(now, surface, repaint, nextTheme.background(), tint);
+            rasterizer.draw(now, surface, repaint, nextTheme.background(), tint);
             this.snapshot(surface);
         });
         if (this.pendingPresent) return;

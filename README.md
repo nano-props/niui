@@ -23,9 +23,9 @@ public final class Counter implements App {
 
     @Override
     public void ui(Ui ui) {
-        ui.container(320, ui.theme().card(), () -> {
+        ui.container(ui.theme().card()).width(320).children(() -> {
             ui.heading("Clicked " + this.count + " times");
-            ui.row(8, () -> {
+            ui.row().gap(8).children(() -> {
                 if (ui.button("Click", ButtonVariant.PRIMARY)) this.count++;
                 if (ui.button("Reset", ButtonVariant.SECONDARY)) this.count = 0;
             });

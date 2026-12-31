@@ -1,22 +1,21 @@
 package niui;
 
-/// Application-owned scroll position in logical pixels.
-public final class ScrollState {
-    /// Starts at the top of the content.
-    public ScrollState() {}
+import org.jspecify.annotations.Nullable;
 
+/// Internal viewport position and scrollbar interaction.
+final class ScrollState {
     float offset;
     float grabOffset;
-    Layout.Rect thumb;
+    Layout.@Nullable Rect thumb;
     long hideAt = Long.MIN_VALUE;
     boolean wanted;
 
     /// {@return the vertical distance scrolled from the top in logical pixels}
-    public float offset() { return this.offset; }
+    float offset() { return this.offset; }
 
     /// Sets the scroll position, clamping negative values to zero.
     /// @param offset finite distance from the top in logical pixels
-    public void offset(float offset) {
+    void offset(float offset) {
         if (!Float.isFinite(offset)) throw new IllegalArgumentException("Invalid scroll offset");
         this.offset = Math.max(0, offset);
     }

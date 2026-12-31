@@ -10,9 +10,27 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 final class UiTextTest extends UiTestSupport {
     @Test
+    void keyedInputKeepsItsCaretWhileTheAppOwnsAndCanReplaceTheValue() {
+        var value = new String[] {"abc"};
+        App app = ui -> value[0] = ui.textInput("name", value[0], "Name").text();
+        this.frame(app);
+        this.tab(app, false);
+        this.input.key = Input.Key.LEFT;
+        this.frame(app);
+        this.input.text = "x";
+        this.frame(app);
+        assertEquals("abxc", value[0]);
+
+        value[0] = "new";
+        this.input.text = "!";
+        this.frame(app);
+        assertEquals("new!", value[0]);
+    }
+
+    @Test
     void textFieldEditsCharacters() {
         var state = new TextFieldState("A");
-        App app = ui -> ui.textInput(state, "Name");
+        App app = ui -> ui.editText(state, "Name", null);
         this.frame(app);
         this.tab(app, false);
         this.input.text = "𠮷";
@@ -35,7 +53,7 @@ final class UiTextTest extends UiTestSupport {
         var editing = new TextFieldState[] {first};
         var submissions = new int[1];
         App app = ui -> {
-            if (ui.textInput(editing[0], "Document").submitted()) submissions[0]++;
+            if (ui.editText(editing[0], "Document", null).submitted()) submissions[0]++;
         };
         this.frame(app);
         this.tab(app, false);
@@ -60,7 +78,7 @@ final class UiTextTest extends UiTestSupport {
         var original = new TextFieldState("abcdef");
         var replacement = new TextFieldState("ghijkl");
         var editing = new TextFieldState[] {original};
-        App app = ui -> ui.textInput(editing[0], "");
+        App app = ui -> ui.editText(editing[0], "", null);
         this.frame(app);
         this.input.mouseX = 8;
         this.input.mouseY = 12;
@@ -80,7 +98,7 @@ final class UiTextTest extends UiTestSupport {
     @ValueSource(booleans = {false, true})
     void arrowsCollapseSelectionToItsEdge(boolean right) {
         var state = new TextFieldState("abcdef");
-        App app = ui -> ui.textInput(state, "");
+        App app = ui -> ui.editText(state, "", null);
         this.frame(app);
         this.tab(app, false);
         this.input.key = Input.Key.HOME;
@@ -114,7 +132,7 @@ final class UiTextTest extends UiTestSupport {
         };
         this.input.clipboard = clipboard;
         var state = new TextFieldState("abc");
-        App app = ui -> ui.textInput(state, "");
+        App app = ui -> ui.editText(state, "", null);
         this.frame(app);
         this.tab(app, false);
         this.input.key = Input.Key.LEFT;
@@ -152,7 +170,7 @@ final class UiTextTest extends UiTestSupport {
         assertTrue(calls[0] < 24, "Fitting should take logarithmically many measurements");
         calls[0] = 0;
         var editor = new TextFieldState(longLabel);
-        assertTrue(ui.build(u -> u.textInput(editor, ""), this.input, 240, 200));
+        assertTrue(ui.build(u -> u.editText(editor, "", null), this.input, 240, 200));
         assertTrue(calls[0] < 8, "Text fields should position one shaped line");
     }
 
@@ -177,7 +195,7 @@ final class UiTextTest extends UiTestSupport {
         };
         var ui = new Ui(fonts);
         var state = new TextFieldState("שלום");
-        App app = u -> u.textInput(state, "");
+        App app = u -> u.editText(state, "", null);
         assertTrue(ui.build(app, this.input, 240, 200));
         this.input.key = Input.Key.TAB;
         assertTrue(ui.build(app, this.input, 240, 200));
@@ -211,7 +229,7 @@ final class UiTextTest extends UiTestSupport {
         };
         var ui = new Ui(fonts);
         var state = new TextFieldState("a אב b");
-        App field = u -> u.textInput(state, "");
+        App field = u -> u.editText(state, "", null);
         assertTrue(ui.build(field, this.input, 240, 200));
         this.input.key = Input.Key.TAB;
         assertTrue(ui.build(field, this.input, 240, 200));

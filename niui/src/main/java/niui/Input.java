@@ -1,5 +1,7 @@
 package niui;
 
+import org.jspecify.annotations.Nullable;
+
 /// Input for one frame. Pointer coordinates are logical pixels from the top left of the content.
 public final class Input {
     /// Navigation keys and editing commands delivered separately from typed text.
@@ -42,7 +44,7 @@ public final class Input {
     public Input() {}
 
     /// Host clipboard, or `null` when unavailable.
-    public Clipboard clipboard;
+    public @Nullable Clipboard clipboard;
 
     /// Pointer coordinates in logical pixels relative to the content origin.
     public float mouseX = -1, mouseY = -1;
@@ -57,7 +59,7 @@ public final class Input {
     /// Vertical wheel or trackpad motion in logical pixels. Positive scrolls toward the top.
     public double scrollY;
     /// Key or command for this frame, or `null` if absent.
-    public Key key;
+    public @Nullable Key key;
     /// Text produced by the keyboard for this frame.
     public String text = "";
     /// Whether Shift modifies the key event.

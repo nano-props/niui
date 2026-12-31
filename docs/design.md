@@ -13,6 +13,13 @@ composed widgets share layout, input, drawing, and theme rules. Stable keys
 keep focus and widget state with the right item when content moves.
 Fixed-height virtual lists build only the rows in the visible viewport.
 
+Containers use one layout vocabulary: configure a row, column, or reusable
+style, then call `children`. Sized containers measure fixed children before
+distributing space to weighted children. The normal settling passes update
+placement and hit testing together. The app owns values such as text, selected
+indices and dates. The framework stores viewport positions, dialog visibility,
+caret, and picker interaction under stable keys within each window.
+
 The macOS host runs the window and translates AppKit events into niui input.
 It provides text shaping through CoreText, access to the system clipboard, and
 presentation through Core Animation. As in CPUI, the menu bar shows the standard

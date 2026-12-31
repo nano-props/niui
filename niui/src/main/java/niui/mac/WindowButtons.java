@@ -8,6 +8,7 @@ import static niui.mac.Mac.send;
 
 import java.lang.foreign.MemorySegment;
 import niui.Niui.TrafficLights;
+import org.jspecify.annotations.Nullable;
 
 /// Positions the AppKit controls inside a custom title bar, preserving their system spacing.
 final class WindowButtons {
@@ -16,7 +17,7 @@ final class WindowButtons {
 
     private final MemorySegment window;
     private final TrafficLights position;
-    private NativePlacement nativePlacement;
+    private @Nullable NativePlacement nativePlacement;
     private boolean suspendedForFullScreen;
 
     WindowButtons(MemorySegment window, TrafficLights position) {
@@ -75,7 +76,7 @@ final class WindowButtons {
         this.place();
     }
 
-    private MemorySegment[] buttons() {
+    private MemorySegment @Nullable [] buttons() {
         var selector = sel("standardWindowButton:");
         var buttons = new MemorySegment[3];
         for (var i = 0; i < buttons.length; i++) {

@@ -5,6 +5,7 @@ import niui.Interaction.Response;
 import niui.Layout.Rect;
 import niui.icons.Icon;
 import niui.icons.Icons;
+import org.jspecify.annotations.Nullable;
 
 /// Built-in controls that use shared layout, interaction and painting.
 final class Controls {
@@ -39,7 +40,7 @@ final class Controls {
         this.painter.outline(r.inset(-2), radius + 2, 0, color, 2);
     }
 
-    boolean button(String label, ButtonVariant variant, Icon icon, boolean enabled) {
+    boolean button(String label, ButtonVariant variant, @Nullable Icon icon, boolean enabled) {
         var theme = this.painter.theme();
         var m = this.painter.measure(label, 13, true);
         var metrics = theme.metrics();
@@ -77,11 +78,11 @@ final class Controls {
         return hit.clicked();
     }
 
-    float buttonWidth(String label, Icon icon) {
+    float buttonWidth(String label, @Nullable Icon icon) {
         return this.buttonWidth(label, icon, this.painter.measure(label, 13, true).width());
     }
 
-    private float buttonWidth(String label, Icon icon, float textWidth) {
+    private float buttonWidth(String label, @Nullable Icon icon, float textWidth) {
         var metrics = this.painter.theme().metrics();
         if (label.isEmpty() && icon != null) return metrics.controlHeight();
         return (float) Math.ceil(textWidth + 4 * metrics.spacing()
@@ -243,29 +244,45 @@ final class Controls {
     }
 
     /// A full-width option for navigation. Returns true when activated.
-    boolean navItem(String label, Icon icon, int iconColor, String detail, boolean selected) {
+    boolean navItem(String label, String subtitle, @Nullable Icon icon, int iconColor, String detail, boolean selected) {
         var theme = this.painter.theme();
         var metrics = theme.metrics();
-        var bounds = this.layout.place(this.layout.availableWidth(), metrics.rowHeight());
+        var width = this.layout.availableWidth();
+        var padding = Math.min(metrics.spacing() + 3, width / 4);
+        var iconSize = metrics.controlHeight() / 2;
+        var hasIcon = icon != null && width >= iconSize + 2 * padding;
+        var leading = hasIcon ? padding + iconSize + metrics.spacing() : padding;
+        var subtitleWidth = Math.max(0, width - leading - padding);
+        var lines = subtitle.isEmpty() ? List.<String>of() : this.painter.wrap(subtitle, subtitleWidth, 12, false);
+        var lineHeights = new float[lines.size()];
+        var secondary = 0f;
+        for (var i = 0; i < lines.size(); i++) {
+            lineHeights[i] = Math.max(18, this.painter.measure(lines.get(i), 12, false).height());
+            secondary += lineHeights[i];
+        }
+        var lineHeight = metrics.rowHeight() + (lines.isEmpty() ? 0 : 5);
+        var bounds = this.layout.place(width, lineHeight + secondary);
         var hit = this.interaction.hit(bounds, bounds.w() > 0, true);
         this.ring(bounds, metrics.controlRadius(), hit);
         var fill = selected ? theme.selection() : hit.held() ? theme.pressed() : hit.hover() ? theme.hover() : 0;
         this.painter.fill(bounds, metrics.controlRadius(), fill);
-        var padding = Math.min(metrics.spacing() + 3, bounds.w() / 4);
-        var iconSize = metrics.controlHeight() / 2;
-        var hasIcon = icon != null && bounds.w() >= iconSize + 2 * padding;
-        var leading = hasIcon ? padding + iconSize + metrics.spacing() : padding;
-        if (hasIcon) this.painter.icon(new Rect(bounds.x() + padding, bounds.y(), iconSize, bounds.h()), icon, iconColor);
+        if (hasIcon) this.painter.icon(new Rect(bounds.x() + padding, bounds.y(), iconSize, lineHeight), icon, iconColor);
         detail = this.painter.fit(detail, Math.min(bounds.w() * 0.35f,
                 Math.max(0, bounds.w() - leading - padding)), 12, true);
         var detailWidth = this.painter.measure(detail, 12, true).width();
         var trailing = padding + (detail.isEmpty() ? 0 : detailWidth + metrics.spacing());
         var labelWidth = Math.max(0, bounds.w() - leading - trailing);
-        this.painter.label(new Rect(bounds.x() + leading, bounds.y(), labelWidth, bounds.h()), 0,
+        this.painter.label(new Rect(bounds.x() + leading, bounds.y(), labelWidth, lineHeight), 0,
                 this.painter.fit(label, labelWidth, 13, selected), 13, selected, theme.text());
+        var y = bounds.y() + lineHeight - 4;
+        for (var i = 0; i < lines.size(); i++) {
+            this.painter.label(new Rect(bounds.x() + leading, y, subtitleWidth, lineHeights[i]), 0,
+                    lines.get(i), 12, false, theme.muted());
+            y += lineHeights[i];
+        }
         if (!detail.isEmpty()) {
             var detailBounds = new Rect(bounds.x() + bounds.w() - detailWidth - padding,
-                    bounds.y(), detailWidth, bounds.h());
+                    bounds.y(), detailWidth, lineHeight);
             this.painter.label(detailBounds, 1, detail, 12, true, theme.muted());
         }
         return hit.clicked();

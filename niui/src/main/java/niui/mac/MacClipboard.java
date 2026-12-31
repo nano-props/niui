@@ -10,13 +10,14 @@ import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
 import java.nio.charset.StandardCharsets;
 import niui.Clipboard;
+import org.jspecify.annotations.Nullable;
 
 /// Plain text on the macOS general pasteboard.
 final class MacClipboard implements Clipboard {
     private static final int UTF8 = 0x08000100;
 
     @Override
-    public String readText() {
+    public @Nullable String readText() {
         return read(msg(cls("NSPasteboard"), sel("generalPasteboard")));
     }
 

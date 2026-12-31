@@ -67,7 +67,7 @@ final class DataViews {
     static void statistic(Ui ui, Layout layout, Painter painter, String label, String value, String unit,
             String change, Tone tone) {
         var theme = painter.theme();
-        ui.column(layout.availableWidth(), 4, () -> {
+        ui.column().width(layout.availableWidth()).gap(4).children(() -> {
             ui.label(label, 12, false, theme.muted(), 12 * 1.45f);
             var figure = painter.measure(value, STATISTIC, true);
             var line = layout.place(layout.availableWidth(), figure.height());
@@ -95,7 +95,7 @@ final class DataViews {
         var width = layout.availableWidth();
         var gap = theme.metrics().spacing();
         var style = ContainerStyle.row().gap(gap);
-        ui.column(width, 0, () -> {
+        ui.column().width(width).children(() -> {
             for (var i = 0; i < items.size(); i++) {
                 var item = items.get(i);
                 var last = i == items.size() - 1;
@@ -110,7 +110,7 @@ final class DataViews {
                         painter.fill(new Rect(marker.x() + (MARKER - DOT) / 2, marker.y() + (TIMELINE_TITLE - DOT) / 2,
                                 DOT, DOT), DOT / 2, color);
                     }
-                    ui.column(layout.availableWidth(), 0, () -> {
+                    ui.column().width(layout.availableWidth()).children(() -> {
                         ui.label(item.title(), 13, true, theme.text(), TIMELINE_TITLE);
                         if (!item.description().isEmpty()) ui.paragraph(item.description(), 12, theme.muted());
                         if (!last) ui.space(TIMELINE_GAP);
@@ -130,8 +130,8 @@ final class DataViews {
     static void details(Ui ui, List<Ui.Detail> details) {
         var labelWidth = Math.min(140, ui.availableWidth() * 0.35f);
         for (var detail : details) {
-            ui.row(10, () -> {
-                ui.column(labelWidth, 0, () -> ui.label(detail.label(), 13, true, ui.theme().text(), 13 * 1.45f));
+            ui.row().gap(10).children(() -> {
+                ui.column().width(labelWidth).children(() -> ui.label(detail.label(), 13, true, ui.theme().text(), 13 * 1.45f));
                 ui.paragraph(detail.value(), 13, ui.theme().muted());
             });
         }

@@ -12,18 +12,6 @@ dependencies {
 }
 ```
 
-## Use a local copy of niui
-
-Place the `niui` folder next to your app’s project folder. From your app’s folder, run:
-
-```sh
-./gradlew --include-build ../niui run
-```
-
-Gradle builds `niui` and `niui-icons` from local source. Run the command again to try your changes.
-
-You can also use `--include-build ../niui` with `test` or `build`. Omit the flag to use the published version.
-
 ## Create a settings window
 
 In `App.ui`, describe the interface from the current app state. This settings
@@ -34,7 +22,7 @@ pressing Return or clicking Apply.
 import niui.*;
 
 public final class SettingsApp implements App {
-    private final TextFieldState name = new TextFieldState("Workspace");
+    private String name = "Workspace";
     private boolean notifications = true;
 
     public static void main(String[] args) {
@@ -44,15 +32,16 @@ public final class SettingsApp implements App {
 
     @Override
     public void ui(Ui ui) {
-        ui.container(380, ui.theme().card(), () -> {
+        ui.container(ui.theme().card()).width(380).children(() -> {
             ui.heading("Workspace settings");
-            var edit = ui.textInput(this.name, "Workspace name");
+            var edit = ui.textInput("workspace name", this.name, "Workspace name");
+            this.name = edit.text();
             this.notifications = ui.checkbox("Notifications", this.notifications);
 
-            boolean valid = !this.name.text().isBlank();
+            boolean valid = !this.name.isBlank();
             boolean apply = ui.button("Apply", ButtonVariant.PRIMARY, valid);
             if (valid && (apply || edit.submitted())) {
-                ui.toast("Applied settings for " + this.name.text(), Tone.SUCCESS);
+                ui.toast("Applied settings for " + this.name, Tone.SUCCESS);
             }
         });
     }
@@ -70,8 +59,9 @@ lights. Choose a theme using `ui.darkAppearance()` and set its background
 alpha below 255 to reveal the material. Use `ui.container` to place independent
 content surfaces within the window.
 
-Use `ContainerStyle.row()` or `ContainerStyle.column()` to share padding, gaps
-and surface styles. A container can follow its content or take a fixed height.
+Use `ui.row()` and `ui.column()` to configure a container, then call
+`children` to declare its contents. Use `ui.container(style)` when starting
+from a shared `ContainerStyle` such as `ui.theme().card()`.
 `Theme.Metrics` sets the shared control dimensions. Use `niui.icons.Icons` for
 standalone icons and for the leading icon in a button, field or navigation item.
 
@@ -84,43 +74,44 @@ is submitted.
 | Control | How to handle the result |
 |---|---|
 | `checkbox`, `slider`, `tabs` | Store the returned value in a field for the next build. |
-| `textInput` | Reuse a `TextFieldState` to retain the text and caret. Check `TextEdit.changed()` for edits and `submitted()` for submission. |
-| `select`, `comboBox` | Read the selection from `SelectState.index()`. The return value tells you whether the index changed. |
+| `textInput` | Store `TextEdit.text()`. The framework keeps the caret and selection under a window key. |
+| `select`, `comboBox`, `datePicker` | Store the returned index or date. The framework retains popup, filter and calendar navigation state by key. |
 
 To add a searchable format picker, put these members in `SettingsApp` and call
 `showFormat(ui)` inside the card:
 
 ```java
 private static final ChoiceList FORMATS = ChoiceList.of("Markdown", "Plain text", "PDF");
-private final SelectState format = new SelectState(-1);
+private int format = -1;
 
 private void showFormat(Ui ui) {
-    if (ui.comboBox(this.format, "Choose a format", FORMATS) && this.format.index() >= 0) {
-        ui.toast(FORMATS.label(this.format.index()), Tone.INFO);
-    }
+    this.format = ui.comboBox("format", this.format, "Choose a format", FORMATS);
 }
 ```
 
 An index of `-1` means no selection. PDF keeps its original index of `2` even
 when it is the only search result. Replace the `ChoiceList` when the options
 change. After reordering, find the selected item by its stable ID and call
-`format.index(newIndex)`.
+`this.format = newIndex`.
 
 ## Arrange and reuse controls
 
-Group related controls in a `card`. A `row` lays out children horizontally and
-a `column` stacks them vertically. This example gives the label 100 logical
-pixels, leaves a gap of 12, and gives the input the remaining width.
+Group related controls in a card. Rows follow their children's width by
+default, and columns take the available width. Set `width` to reserve a
+specific width, and `height` to reserve and clip to a fixed viewport. This
+example gives the label 100 logical pixels and the input the remaining width.
 
 ```java
-ui.row(12, () -> {
-    ui.column(100, 8, () -> ui.caption("Name"));
-    ui.column(ui.availableWidth(), 8, () -> ui.textInput(this.name, "Workspace name"));
+ui.row().gap(12).children(() -> {
+    ui.column().width(100).gap(8).children(() -> ui.caption("Name"));
+    ui.column().gap(8).children(() -> this.name = ui.textInput("workspace name", this.name, "Workspace name").text());
 });
 ```
 
 Use `paragraph(text, size, color)` for text that should wrap to the current
 column width, such as help text or logs.
+
+In a sized row or column, `fillWidth()` or `fillHeight()` shares the space left after measuring fixed children. Use `growWidth(weight)` or `growHeight(weight)` for a weighted share, `spacer()` to fill along the main axis, and `alignItems` to align across it.
 
 Load a PNG once with `Bitmap.fromPng(input)` and keep the bitmap in app state.
 Draw it with `ui.image(bitmap, 36, 36)` to center it in a 36 × 36 slot.
@@ -149,17 +140,17 @@ the pointer leaves. Use `ScrollOptions` with either `scroll` or `virtualList`
 to choose edge-and-scroll, always-on-overflow, or hidden visibility, and to
 reserve a gutter for controls that reach the edge.
 
-Use `ui.scroll(state, height, content)` to limit the visible height of a form.
+Use `ui.scroll(key, height, content)` to limit the visible height of a form.
 For large collections with a fixed row height, `virtualList` builds only the
 visible rows. This example shows 20,000 records in a viewport 180 logical
 pixels tall, with 36 pixels per row.
 
 ```java
-private final ScrollState records = new ScrollState();
+private static final Object RECORDS = new Object();
 private int selected = -1;
 
 private void showRecords(Ui ui) {
-    ui.virtualList(this.records, 180, 36, 20_000, Integer::valueOf, index -> {
+    ui.virtualList(RECORDS, 180, 36, 20_000, Integer::valueOf, index -> {
         if (ui.navItem("Record " + (index + 1), index == this.selected)) {
             this.selected = index;
         }
@@ -193,27 +184,27 @@ Pass a text to `table` to show under the header while it has no rows, such as
 
 ## Dialogs and motion
 
-Keep a `DialogState` in an app field. Open it from a button and declare the
-dialog after the main layout on every build:
+Use the same window key to open and declare a dialog. Declare it after the main layout on every build:
 
 ```java
-private final DialogState reset = new DialogState();
+private static final Object RESET = new Object();
 
 private void showReset(Ui ui) {
-    if (ui.button("Reset", ButtonVariant.SECONDARY)) this.reset.open();
-    ui.dialog(this.reset, "Reset notifications?", () -> {
-        ui.row(8, () -> {
-            if (ui.button("Cancel", ButtonVariant.SECONDARY)) this.reset.close();
+    if (ui.button("Reset", ButtonVariant.SECONDARY)) ui.openDialog(RESET);
+    ui.dialog(RESET, "Reset notifications?", () -> {
+        ui.row().gap(8).children(() -> {
+            if (ui.button("Cancel", ButtonVariant.SECONDARY)) ui.closeDialog(RESET);
             if (ui.button("Confirm", ButtonVariant.PRIMARY)) {
                 this.notifications = true;
-                this.reset.close();
+                ui.closeDialog(RESET);
             }
         });
     });
 }
 ```
 
-Only the topmost dialog or popup receives input. Escape closes it and
+Dialogs center in the window using their measured content height. Only the
+topmost dialog or popup receives input. Escape closes it and
 restores focus to the layer below.
 
 Use `ui.animatedProgress("upload", fraction)` for upload progress from 0 to 1.

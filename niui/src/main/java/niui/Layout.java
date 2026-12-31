@@ -1,7 +1,12 @@
 package niui;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
 import java.util.function.IntConsumer;
+import org.jspecify.annotations.Nullable;
 
 /// Computes widget bounds in logical pixels.
 final class Layout {
@@ -22,11 +27,22 @@ final class Layout {
         }
     }
 
+    private record Measurement(float fixed, double weight, int count, float cross, List<Float> childCrossSizes) {}
+
     /// A column or row being filled. Children are placed at its cursor.
     private static final class Box {
         final float x, y, innerWidth, gap;
         final boolean row;
         float cursor, used, cross;
+        @Nullable Object measuredKey;
+        @Nullable Measurement previous;
+        boolean distribute;
+        float innerHeight = Float.NaN;
+        Container.Alignment alignment = Container.Alignment.START;
+        float fixed;
+        double weights;
+        int count;
+        @Nullable List<Float> childCrossSizes;
 
         Box(float x, float y, float innerWidth, float gap, boolean row) {
             this.x = x;
@@ -36,13 +52,28 @@ final class Layout {
             this.row = row;
         }
 
-        float nextX() { return this.row ? this.x + this.cursor : this.x; }
-        float nextY() { return this.row ? this.y : this.y + this.cursor; }
+        float nextX() { return this.x + (this.row ? this.cursor : this.crossOffset()); }
+        float nextY() { return this.y + (this.row ? this.crossOffset() : this.cursor); }
 
-        void advance(float w, float h) {
+        private float crossOffset() {
+            if (this.alignment == Container.Alignment.START || this.previous == null
+                    || this.count >= this.previous.childCrossSizes().size()) return 0;
+            var extent = this.row ? this.innerHeight : this.innerWidth;
+            if (Float.isNaN(extent)) extent = this.previous.cross();
+            var delta = Math.max(0, extent - this.previous.childCrossSizes().get(this.count));
+            return this.alignment == Container.Alignment.CENTER ? delta / 2 : delta;
+        }
+
+        void advance(float w, float h, float weight) {
             this.used = this.cursor + (this.row ? w : h);
             this.cursor = this.used + this.gap;
             this.cross = Math.max(this.cross, this.row ? h : w);
+            if (this.measuredKey != null) {
+                if (weight > 0) this.weights += weight;
+                else this.fixed += this.row ? w : h;
+                this.count++;
+                if (this.childCrossSizes != null) this.childCrossSizes.add(this.row ? h : w);
+            }
         }
 
         float width() { return this.row ? this.used : this.cross; }
@@ -50,13 +81,23 @@ final class Layout {
     }
 
     private final ArrayDeque<Box> boxes = new ArrayDeque<>();
+    private final HashMap<Object, Measurement> measurements = new HashMap<>();
+    private final HashSet<Object> seen = new HashSet<>();
+    private boolean changed;
     private float width, height;
 
     void begin(float width, float height) {
         this.width = width;
         this.height = height;
         this.boxes.clear();
-        this.boxes.push(new Box(0, 0, width, 0, false));
+        this.seen.clear();
+        this.changed = false;
+        var root = new Box(0, 0, width, 0, false);
+        root.innerHeight = height;
+        root.measuredKey = Layout.class;
+        root.previous = this.measurements.get(Layout.class);
+        root.distribute = true;
+        this.boxes.push(root);
     }
 
     float width() { return this.width; }
@@ -65,14 +106,47 @@ final class Layout {
 
     float availableWidth() {
         var box = this.boxes.getFirst();
-        return Math.max(0, box.innerWidth - (box.row ? box.cursor : 0));
+        if (!box.row) return box.innerWidth;
+        var consumed = box.distribute ? box.fixed + box.count * box.gap : box.cursor;
+        return Math.max(0, box.innerWidth - consumed);
     }
 
     Rect place(float w, float h) {
+        return this.place(w, h, 0, 0);
+    }
+
+    Rect placeFillWidth(float height) {
+        var parent = this.boxes.getFirst();
+        if (parent.row && parent.distribute) return this.place(this.childWidth(Float.NaN, 1), height, 1, 0);
+        return this.place(this.availableWidth(), height);
+    }
+
+    Rect place(float w, float h, float widthWeight, float heightWeight) {
         var box = this.boxes.getFirst();
         var r = new Rect(box.nextX(), box.nextY(), w, h);
-        box.advance(w, h);
+        box.advance(w, h, box.row ? widthWeight : heightWeight);
         return r;
+    }
+
+    float childWidth(float width, float weight) {
+        var parent = this.boxes.getFirst();
+        if (parent.row && weight > 0) return share(parent, parent.innerWidth, weight);
+        var available = this.availableWidth();
+        return Float.isNaN(width) ? available : Math.min(width, available);
+    }
+
+    float childHeight(float height, float weight) {
+        if (weight == 0) return height;
+        var parent = this.boxes.getFirst();
+        if (Float.isNaN(parent.innerHeight)) return 0;
+        return parent.row ? parent.innerHeight : share(parent, parent.innerHeight, weight);
+    }
+
+    private static float share(Box parent, float extent, float weight) {
+        var measured = parent.previous;
+        if (!parent.distribute || measured == null || measured.weight() == 0) return 0;
+        var free = Math.max(0, extent - measured.fixed() - Math.max(0, measured.count() - 1) * parent.gap);
+        return (float) (free * (weight / measured.weight()));
     }
 
     private Box nest(Box box, Runnable body) {
@@ -86,44 +160,73 @@ final class Layout {
     }
 
     Rect container(float width, ContainerStyle style, Runnable body) {
+        return this.container(width, 0, style, null, Container.Alignment.START, body);
+    }
+
+    Rect container(float width, float weight, ContainerStyle style, @Nullable Object key, Container.Alignment alignment, Runnable body) {
         var parent = this.boxes.getFirst();
-        var w = Math.min(width, this.availableWidth());
+        var row = style.axis() == ContainerStyle.Axis.ROW;
+        var fitWidth = Float.isNaN(width) && weight == 0 && row;
+        var w = this.childWidth(width, weight);
         var padding = Math.min(style.padding(), w / 2);
         var x = parent.nextX();
         var y = parent.nextY();
-        var box = this.nest(new Box(x + padding, y + padding, w - 2 * padding,
-                style.gap(), style.axis() == ContainerStyle.Axis.ROW), body);
+        var box = new Box(x + padding, y + padding, w - 2 * padding, style.gap(), row);
+        this.measure(box, key, row && !fitWidth, alignment, body);
+        if (fitWidth) w = Math.min(w, box.width() + 2 * padding);
         var h = box.height() + 2 * padding;
-        parent.advance(w, h);
+        parent.advance(w, h, parent.row ? weight : 0);
         return new Rect(x, y, w, h);
     }
 
-    void containerContent(Rect bounds, ContainerStyle style, Runnable body) {
+    void containerContent(Rect bounds, ContainerStyle style, Object key, Container.Alignment alignment, Runnable body) {
         var padding = Math.min(style.padding(), Math.min(bounds.w(), bounds.h()) / 2);
         var inner = bounds.inset(padding);
-        this.nest(new Box(inner.x(), inner.y(), inner.w(), style.gap(),
-                style.axis() == ContainerStyle.Axis.ROW), body);
+        var box = new Box(inner.x(), inner.y(), inner.w(), style.gap(), style.axis() == ContainerStyle.Axis.ROW);
+        box.innerHeight = inner.h();
+        this.measure(box, key, true, alignment, body);
     }
 
-    /// Places children side by side.
-    void row(float gap, Runnable body) {
-        var parent = this.boxes.getFirst();
-        var box = this.nest(new Box(parent.nextX(), parent.nextY(), this.availableWidth(), gap, true), body);
-        parent.advance(box.width(), box.height());
+    private void measure(Box box, @Nullable Object key, boolean sized, Container.Alignment alignment, Runnable body) {
+        if (key == null || !sized && alignment == Container.Alignment.START) {
+            this.nest(box, body);
+            return;
+        }
+        box.measuredKey = key;
+        box.previous = this.measurements.get(key);
+        box.distribute = sized;
+        box.alignment = alignment;
+        if (alignment != Container.Alignment.START) box.childCrossSizes = new ArrayList<>();
+        this.nest(box, body);
+        this.remember(box);
     }
 
-    /// Stacks children in a column that reserves the given width in its parent.
-    void column(float width, float gap, Runnable body) {
-        var parent = this.boxes.getFirst();
-        var w = Math.clamp(width, 0, this.availableWidth());
-        var box = this.nest(new Box(parent.nextX(), parent.nextY(), w, gap, false), body);
-        parent.advance(w, box.height());
+    private void remember(Box box) {
+        var key = box.measuredKey;
+        if (key == null || box.weights == 0 && box.childCrossSizes == null && box.previous == null) return;
+        // The next settling pass places children using these measurements before drawing or hit testing them.
+        var measured = new Measurement(box.fixed, box.weights, box.count, box.childCrossSizes == null ? 0 : box.cross,
+                box.childCrossSizes == null ? List.of() : List.copyOf(box.childCrossSizes));
+        this.seen.add(key);
+        this.measurements.put(key, measured);
+        if (!measured.equals(box.previous)) this.changed = true;
+    }
+
+    boolean end() {
+        this.remember(this.boxes.getFirst());
+        this.measurements.keySet().retainAll(this.seen);
+        return this.changed;
     }
 
     /// Adds a spacer along the current layout axis.
     void space(float size) {
         var row = this.boxes.getFirst().row;
         this.place(row ? size : 0, row ? 0 : size);
+    }
+
+    void spacer() {
+        if (this.boxes.getFirst().row) this.place(this.childWidth(Float.NaN, 1), 0, 1, 0);
+        else this.place(0, this.childHeight(Float.NaN, 1), 0, 1);
     }
 
     float scrollContent(Rect bounds, float offset, Runnable body) {

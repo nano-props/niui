@@ -3,6 +3,7 @@ package niui;
 import java.text.BreakIterator;
 import niui.Layout.Rect;
 import niui.icons.Icon;
+import org.jspecify.annotations.Nullable;
 
 /// Edits graphemes and uses the shaped line for visual positions.
 final class TextField {
@@ -11,10 +12,10 @@ final class TextField {
     private TextField() {}
 
     static Ui.TextEdit show(Layout layout, Painter painter, Interaction input, TextFieldState state,
-            String placeholder, Icon icon) {
+            String placeholder, @Nullable Icon icon) {
         var theme = painter.theme();
         var metrics = theme.metrics();
-        var bounds = layout.place(layout.availableWidth(), metrics.controlHeight());
+        var bounds = layout.placeFillWidth(metrics.controlHeight());
         var padding = metrics.spacing();
         var iconSize = metrics.controlHeight() / 2;
         var leading = icon == null ? padding : padding * 2 + iconSize;
@@ -59,7 +60,7 @@ final class TextField {
             var x = line.x() + caret;
             painter.fill(new Rect(x, bounds.y() + 7, 1, Math.max(0, bounds.h() - 14)), 0, hit.focused() && !state.hasSelection() ? theme.focus() : 0);
         });
-        return new Ui.TextEdit(changed, submitted);
+        return new Ui.TextEdit(text, changed, submitted);
     }
 
     private static void edit(TextFieldState state, Fonts fonts, Input event) {
@@ -111,7 +112,7 @@ final class TextField {
         }
     }
 
-    private static void insert(TextFieldState state, String text) {
+    private static void insert(TextFieldState state, @Nullable String text) {
         if (text == null || text.isEmpty()) return;
         var clean = new StringBuilder();
         text.replace("\r\n", " ").replace('\r', ' ').replace('\n', ' ').codePoints()

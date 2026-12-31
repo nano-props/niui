@@ -40,9 +40,9 @@ final class UiControlsTest extends UiTestSupport {
 
     @Test
     void rowLabelsAndCheckboxTextShareABaseline() {
-        this.frame(ui -> ui.row(0, () -> {
-            ui.column(90, 0, () -> ui.checkbox("Package", true, 39));
-            ui.column(70, 0, () -> ui.label("1.2.3", 13, false, ui.theme().text(), 39));
+        this.frame(ui -> ui.row().children(() -> {
+            ui.column().width(90).children(() -> ui.checkbox("Package", true, 39));
+            ui.column().width(70).children(() -> ui.label("1.2.3", 13, false, ui.theme().text(), 39));
         }));
         var texts = this.ui.commands().stream().filter(Cmd.Text.class::isInstance)
                 .map(Cmd.Text.class::cast).toList();
@@ -110,7 +110,7 @@ final class UiControlsTest extends UiTestSupport {
         var width = new int[] {100};
         var activated = new int[1];
         App app = ui -> {
-            ui.column(width[0], 0, () -> ui.rangeSlider(new Ui.Range(0.25, 0.75)));
+            ui.column().width(width[0]).children(() -> ui.rangeSlider(new Ui.Range(0.25, 0.75)));
             if (ui.button("Delete", ButtonVariant.DANGER)) activated[0]++;
         };
         this.frame(app);

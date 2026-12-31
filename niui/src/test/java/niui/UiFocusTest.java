@@ -87,13 +87,13 @@ final class UiFocusTest extends UiTestSupport {
 
     @Test
     void dialogBlocksBackgroundAndReturnsFocus() {
-        var dialog = new DialogState();
+        var dialog = new Object();
         var background = new int[1];
         var foreground = new int[1];
         App app = ui -> {
             if (ui.button("Open", ButtonVariant.SECONDARY)) {
                 background[0]++;
-                dialog.open();
+                ui.openDialog(dialog);
             }
             ui.dialog(dialog, "Dialog", () -> {
                 if (ui.button("Confirm", ButtonVariant.SECONDARY)) foreground[0]++;
@@ -103,22 +103,22 @@ final class UiFocusTest extends UiTestSupport {
         this.tab(app, false);
         this.input.key = Input.Key.ENTER;
         this.frame(app);
-        assertTrue(dialog.isOpen() && background[0] == 1, "The trigger should open the dialog");
+        assertTrue(this.ui.isDialogOpen(dialog) && background[0] == 1, "The trigger should open the dialog");
         this.tab(app, false);
         this.input.key = Input.Key.ENTER;
         this.frame(app);
         assertTrue(foreground[0] == 1 && background[0] == 1, "Modal keyboard activation must stay in the dialog");
         this.input.key = Input.Key.ESCAPE;
         this.frame(app);
-        assertFalse(dialog.isOpen(), "Escape should close the dialog");
+        assertFalse(this.ui.isDialogOpen(dialog), "Escape should close the dialog");
         this.input.key = Input.Key.ENTER;
         this.frame(app);
-        assertTrue(dialog.isOpen() && background[0] == 2, "Closing the dialog should restore trigger focus");
+        assertTrue(this.ui.isDialogOpen(dialog) && background[0] == 2, "Closing the dialog should restore trigger focus");
     }
 
     @Test
     void programmaticDialogChangesDoNotRedirectPendingKeyboardActivation() {
-        var dialog = new DialogState();
+        var dialog = new Object();
         var background = new int[1];
         App app = ui -> {
             if (ui.button("Delete", ButtonVariant.DANGER)) background[0]++;
@@ -127,13 +127,13 @@ final class UiFocusTest extends UiTestSupport {
         this.frame(app);
         this.tab(app, false);
 
-        dialog.open();
+        this.ui.openDialog(dialog);
         this.input.key = Input.Key.ENTER;
         this.frame(app);
-        assertTrue(dialog.isOpen());
+        assertTrue(this.ui.isDialogOpen(dialog));
         assertEquals(0, background[0]);
 
-        dialog.close();
+        this.ui.closeDialog(dialog);
         this.input.key = Input.Key.ENTER;
         this.frame(app);
         assertEquals(0, background[0]);
@@ -145,7 +145,7 @@ final class UiFocusTest extends UiTestSupport {
 
     @Test
     void openingADialogBetweenPressAndReleaseCancelsBackgroundCapture() {
-        var dialog = new DialogState();
+        var dialog = new Object();
         var background = new int[1];
         App app = ui -> {
             if (ui.button("Delete", ButtonVariant.DANGER)) background[0]++;
@@ -157,23 +157,40 @@ final class UiFocusTest extends UiTestSupport {
         this.input.down = this.input.pressed = true;
         this.frame(app);
 
-        dialog.open();
+        this.ui.openDialog(dialog);
         this.input.down = false;
         this.input.released = true;
         this.frame(app);
-        assertTrue(dialog.isOpen());
+        assertTrue(this.ui.isDialogOpen(dialog));
         assertEquals(0, background[0]);
     }
 
     @Test
+    void siblingDialogsStackInOpeningOrder() {
+        App app = ui -> {
+            ui.dialog("first", "First", () -> {});
+            ui.dialog("second", "Second", () -> {});
+        };
+        this.ui.openDialog("second");
+        this.frame(app);
+        this.ui.openDialog("first");
+        this.frame(app);
+
+        this.input.key = Input.Key.ESCAPE;
+        this.frame(app);
+        assertFalse(this.ui.isDialogOpen("first"));
+        assertTrue(this.ui.isDialogOpen("second"));
+    }
+
+    @Test
     void nestedDialogsRestoreFocusOneLayerAtATime() {
-        var outer = new DialogState();
-        var inner = new DialogState();
+        var outer = new Object();
+        var inner = new Object();
         var confirmed = new int[1];
         App app = ui -> {
-            if (ui.button("Open outer", ButtonVariant.SECONDARY)) outer.open();
+            if (ui.button("Open outer", ButtonVariant.SECONDARY)) ui.openDialog(outer);
             ui.dialog(outer, "Outer", () -> {
-                if (ui.button("Open inner", ButtonVariant.SECONDARY)) inner.open();
+                if (ui.button("Open inner", ButtonVariant.SECONDARY)) ui.openDialog(inner);
                 ui.dialog(inner, "Inner", () -> {
                     if (ui.button("Confirm", ButtonVariant.PRIMARY)) confirmed[0]++;
                 });
@@ -193,20 +210,20 @@ final class UiFocusTest extends UiTestSupport {
 
         this.input.key = Input.Key.ESCAPE;
         this.frame(app);
-        assertTrue(outer.isOpen());
-        assertFalse(inner.isOpen());
+        assertTrue(this.ui.isDialogOpen(outer));
+        assertFalse(this.ui.isDialogOpen(inner));
         this.input.key = Input.Key.ENTER;
         this.frame(app);
-        assertTrue(inner.isOpen(), "Focus should return to the inner dialog's trigger");
+        assertTrue(this.ui.isDialogOpen(inner), "Focus should return to the inner dialog's trigger");
 
         this.input.key = Input.Key.ESCAPE;
         this.frame(app);
         this.input.key = Input.Key.ESCAPE;
         this.frame(app);
-        assertFalse(outer.isOpen());
+        assertFalse(this.ui.isDialogOpen(outer));
         this.input.key = Input.Key.ENTER;
         this.frame(app);
-        assertTrue(outer.isOpen(), "Focus should return to the outer dialog's trigger");
+        assertTrue(this.ui.isDialogOpen(outer), "Focus should return to the outer dialog's trigger");
     }
 
     @ParameterizedTest

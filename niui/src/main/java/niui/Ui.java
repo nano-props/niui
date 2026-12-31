@@ -4,14 +4,16 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.YearMonth;
 import java.util.ArrayDeque;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.IntConsumer;
 import java.util.function.IntFunction;
 import niui.icons.Icon;
 import niui.icons.Icons;
+import org.jspecify.annotations.Nullable;
 
-/// The immediate-mode builder. [App#ui] calls its widget methods. Widgets lay out as they go and
+/// The immediate-mode builder. [App#ui] calls its widget methods. Widgets
 /// return their result where they are written: `if (ui.button("OK", ButtonVariant.PRIMARY)) ...`.
 ///
 /// The host builds a frame with [#build] and draws [#commands()].
@@ -26,7 +28,7 @@ public final class Ui {
     /// @param description muted text under the name, such as its time, or an empty string to omit it
     /// @param tone color of the dot or icon
     /// @param icon icon in place of the dot, or `null` for a dot
-    public record TimelineItem(String title, String description, Tone tone, Icon icon) {
+    public record TimelineItem(String title, String description, Tone tone, @Nullable Icon icon) {
         /// Requires a title, a description and a tone.
         public TimelineItem {
             Objects.requireNonNull(title);
@@ -41,16 +43,17 @@ public final class Ui {
     }
 
     /// Events from a single-line text field.
+    /// @param text the resulting application value
     /// @param changed whether the text changed
     /// @param submitted whether the focused field received a non-repeated Enter press
-    public record TextEdit(boolean changed, boolean submitted) {}
+    public record TextEdit(String text, boolean changed, boolean submitted) {}
 
     /// Positions of the two slider thumbs.
     /// @param low lower fraction
     /// @param high upper fraction
     public record Range(double low, double high) {}
 
-    private record PendingInput(Input event, Object layer, Interaction.InputTarget target) {}
+    private record PendingInput(Input event, @Nullable Object layer, Interaction.@Nullable InputTarget target) {}
     private record ContextMenuKey(Object key) {}
 
     private static final int MAX_PASSES = 4;
@@ -67,6 +70,10 @@ public final class Ui {
     private final Input preparationInput = new Input();
     private final ArrayDeque<PendingInput> pendingInputs = new ArrayDeque<>();
     private final Overlays overlays = new Overlays();
+    private final HashMap<Object, ScrollState> scrollStates = new HashMap<>();
+    private final HashMap<Object, TextFieldState> textFields = new HashMap<>();
+    private final HashMap<Object, SelectState> selectors = new HashMap<>();
+    private final HashMap<Object, DatePickerState> dates = new HashMap<>();
     private final Popups popups = new Popups();
     private final Toasts toasts = new Toasts();
     private final Painter painter;
@@ -133,7 +140,7 @@ public final class Ui {
         return settled && event.samePointer(input);
     }
 
-    private PendingInput takePendingInput(Input input) {
+    private @Nullable PendingInput takePendingInput(Input input) {
         if (!this.pendingInputs.isEmpty() && input.hasEdges()) {
             if (this.pendingInputs.size() == MAX_PENDING_INPUTS) {
                 // A stalled build must not accumulate input indefinitely or replay half a gesture.
@@ -164,6 +171,7 @@ public final class Ui {
             app.ui(this);
             var changed = this.overlays.finish(this, this.layout, this.painter, this.interaction,
                     this.popups, this.animations);
+            changed |= this.layout.end();
             this.toasts.paint(this.painter, this.layout, this.animations);
             input.consumeEdges();
             if (!changed) return true;
@@ -272,7 +280,7 @@ public final class Ui {
     /// @param <R> component result type
     /// @param widget component to build
     /// @return the result of [Widget#show]
-    public <R> R add(Widget<R> widget) { return this.interaction.group(() -> widget.show(this)); }
+    public <R extends @Nullable Object> R add(Widget<R> widget) { return this.interaction.group(() -> widget.show(this)); }
 
     /// Gives a subtree its own widget ID sequence. Sibling keys must be distinct and stable across frames.
     /// @param key stable identity of this subtree
@@ -281,91 +289,141 @@ public final class Ui {
 
     void group(Runnable body) { this.interaction.group(body); }
 
-    /// Places a container whose height follows its content.
-    /// @param width requested width, limited to the available width
-    /// @param style layout and appearance
-    /// @param body children in display order
-    public void container(float width, ContainerStyle style, Runnable body) {
-        if (!Float.isFinite(width) || width < 0) throw new IllegalArgumentException("Invalid container width");
-        this.interaction.group(() -> this.painter.container(style, () -> this.layout.container(width, style, body)));
+    /// {@return a builder for a horizontal container whose width follows its children by default}
+    public Container row() { return this.container(ContainerStyle.row()); }
+
+    /// {@return a builder for a vertical container that takes the available width by default}
+    public Container column() { return this.container(ContainerStyle.column()); }
+
+    /// Configures a container starting from a reusable layout and appearance style.
+    /// @param style initial layout and appearance
+    /// @return the builder for this container
+    public Container container(ContainerStyle style) { return new Container(this, Objects.requireNonNull(style)); }
+
+    void placeContainer(ContainerStyle style, float width, float height, float weight, float heightWeight,
+            Container.Alignment alignment, Runnable body) {
+        this.interaction.group(() -> {
+            var key = this.interaction.scopedKey(Container.class);
+            if (Float.isNaN(height) && heightWeight == 0) {
+                if (style.background() == 0 && style.border() == 0) {
+                    this.layout.container(width, weight, style, key, alignment, body);
+                } else {
+                    this.painter.container(style, () -> this.layout.container(width, weight, style, key, alignment, body));
+                }
+            } else {
+                var bounds = this.layout.place(this.layout.childWidth(width, weight), this.layout.childHeight(height, heightWeight),
+                        weight, heightWeight);
+                this.painter.outline(bounds, style.radius(), style.background(), style.border(), style.border() == 0 ? 0 : 1);
+                this.painter.clip(bounds, () -> this.interaction.clip(bounds,
+                        () -> this.layout.containerContent(bounds, style, key, alignment, body)));
+            }
+        });
     }
-
-    /// Places a fixed-size container and clips its children to its bounds.
-    /// @param width requested width, limited to the available width
-    /// @param height height in logical pixels
-    /// @param style layout and appearance
-    /// @param body children in display order
-    public void container(float width, float height, ContainerStyle style, Runnable body) {
-        if (!Float.isFinite(width) || !Float.isFinite(height) || width < 0 || height < 0) {
-            throw new IllegalArgumentException("Invalid container dimensions");
-        }
-        var bounds = this.layout.place(Math.min(width, this.availableWidth()), height);
-        this.painter.outline(bounds, style.radius(), style.background(), style.border(), style.border() == 0 ? 0 : 1);
-        this.interaction.group(() -> this.painter.clip(bounds, () -> this.interaction.clip(bounds,
-                () -> this.layout.containerContent(bounds, style, body))));
-    }
-
-    /// Places children side by side.
-    /// @param gap horizontal spacing in logical pixels
-    /// @param body children in display order
-    public void row(float gap, Runnable body) { this.layout.row(gap, body); }
-
-    /// Stacks children in a column that reserves the given width in its parent.
-    /// @param width reserved width in logical pixels
-    /// @param gap vertical spacing in logical pixels
-    /// @param body children in display order
-    public void column(float width, float gap, Runnable body) { this.layout.column(width, gap, body); }
 
     /// Adds a spacer along the current layout axis.
     /// @param size spacer length in logical pixels
     public void space(float size) { this.layout.space(size); }
 
-    /// Declares a modal card above the current layer. Escape or a click outside dismisses the frontmost dialog.
-    /// @param state visibility retained across frames
-    /// @param title dialog heading
-    /// @param content controls to build while open
-    public void dialog(DialogState state, String title, Runnable content) {
-        this.overlays.dialog(this.interaction, state, title, content);
+    /// Shares the remaining space on the main axis of a sized container.
+    public void spacer() { this.layout.spacer(); }
+
+    /// Opens a dialog declared with the same key anywhere in this window.
+    /// @param key stable dialog identity
+    public void openDialog(Object key) {
+        if (this.overlays.open(Objects.requireNonNull(key))) this.interaction.markChanged();
     }
 
-    /// Shows a scrollable column of the given height.
-    /// @param state scroll position retained across frames
+    /// Closes a keyed dialog.
+    /// @param key stable dialog identity
+    public void closeDialog(Object key) {
+        if (this.overlays.close(Objects.requireNonNull(key))) this.interaction.markChanged();
+    }
+
+    /// Checks the visibility of a keyed dialog.
+    /// @param key stable dialog identity
+    /// @return whether the dialog is open
+    public boolean isDialogOpen(Object key) { return this.overlays.isOpen(Objects.requireNonNull(key)); }
+
+    /// Declares a modal card. Escape or a click outside dismisses the frontmost dialog.
+    /// @param key stable dialog identity
+    /// @param title dialog heading
+    /// @param content controls to display while open
+    public void dialog(Object key, String title, Runnable content) {
+        this.overlays.dialog(Objects.requireNonNull(key), title, content);
+    }
+
+    /// Reads the vertical position of a viewport.
+    /// @param key stable viewport identity
+    /// @return the offset in logical pixels, or zero for a new viewport
+    public float scrollOffset(Object key) {
+        var state = this.scrollStates.get(Objects.requireNonNull(key));
+        return state == null ? 0 : state.offset();
+    }
+
+    /// Sets the vertical position of a keyed viewport, even before it is shown.
+    /// @param key stable viewport identity
+    /// @param offset distance from the top in logical pixels
+    public void scrollTo(Object key, float offset) {
+        var state = this.scrollState(key);
+        var previous = state.offset();
+        state.offset(offset);
+        if (previous != state.offset()) this.interaction.markChanged();
+    }
+
+    /// Releases the state of a keyed viewport that has been permanently removed.
+    /// @param key stable viewport identity
+    public void forgetScroll(Object key) {
+        if (this.scrollStates.remove(Objects.requireNonNull(key)) != null) this.interaction.markChanged();
+    }
+
+    private ScrollState scrollState(Object key) {
+        return this.scrollStates.computeIfAbsent(Objects.requireNonNull(key), _ -> new ScrollState());
+    }
+
+    /// Shows a scrollable column and retains its position under the given window key.
+    /// @param key stable viewport identity
     /// @param height viewport height in logical pixels
-    /// @param content scrollable contents
-    public void scroll(ScrollState state, float height, Runnable content) {
-        this.scroll(state, height, ScrollOptions.DEFAULT, content);
+    /// @param content controls inside the viewport
+    public void scroll(Object key, float height, Runnable content) {
+        this.scroll(key, height, ScrollOptions.DEFAULT, content);
     }
 
     /// Clips and scrolls content using the given scrollbar policy.
-    /// @param state scroll position retained across frames
+    /// @param key stable viewport identity
     /// @param height viewport height in logical pixels
-    /// @param options visibility and gutter
-    /// @param content scrollable contents
-    public void scroll(ScrollState state, float height, ScrollOptions options, Runnable content) {
-        ScrollArea.show(this.layout, this.painter, this.interaction, this.animations, state, height, options, content);
+    /// @param options scrollbar visibility and gutter policy
+    /// @param content controls inside the viewport
+    public void scroll(Object key, float height, ScrollOptions options, Runnable content) {
+        ScrollArea.show(this.layout, this.painter, this.interaction, this.animations,
+                this.scrollState(key), height, options, content);
     }
 
-    /// Shows only the visible rows of a fixed-height list. Keys identify rows across builds.
-    /// @param state scroll position retained across frames
+    /// Shows only the visible rows of a fixed-height list. The viewport key retains its position.
+    /// @param key stable viewport identity
     /// @param height viewport height in logical pixels
-    /// @param rowHeight fixed row height in logical pixels
-    /// @param count total row count
-    /// @param rowKey maps a zero-based row index to a stable, unique key
-    /// @param row builds a visible row by zero-based index
-    public void virtualList(ScrollState state, float height, float rowHeight, int count,
+    /// @param rowHeight each row's height in logical pixels
+    /// @param count total number of rows
+    /// @param rowKey function that returns a stable key for each row index
+    /// @param row function that describes the row at each visible index
+    public void virtualList(Object key, float height, float rowHeight, int count,
             IntFunction<?> rowKey, IntConsumer row) {
-        this.virtualList(state, height, rowHeight, count, ScrollOptions.DEFAULT, rowKey, row);
+        this.virtualList(key, height, rowHeight, count, ScrollOptions.DEFAULT, rowKey, row);
     }
 
     /// Builds only visible rows using the given scrollbar policy.
-    /// @param state scroll position retained across frames
+    /// @param key stable viewport identity
     /// @param height viewport height in logical pixels
-    /// @param rowHeight fixed row height in logical pixels
-    /// @param count total row count
-    /// @param options visibility and gutter
-    /// @param rowKey maps a zero-based row index to a stable, unique key
-    /// @param row builds a visible row by zero-based index
-    public void virtualList(ScrollState state, float height, float rowHeight, int count,
+    /// @param rowHeight each row's height in logical pixels
+    /// @param count total number of rows
+    /// @param options scrollbar visibility and gutter policy
+    /// @param rowKey function that returns a stable key for each row index
+    /// @param row function that describes the row at each visible index
+    public void virtualList(Object key, float height, float rowHeight, int count,
+            ScrollOptions options, IntFunction<?> rowKey, IntConsumer row) {
+        this.virtualList(this.scrollState(key), height, rowHeight, count, options, rowKey, row);
+    }
+
+    void virtualList(ScrollState state, float height, float rowHeight, int count,
             ScrollOptions options, IntFunction<?> rowKey, IntConsumer row) {
         ScrollArea.virtualList(this.layout, this.painter, this.interaction, this.animations,
                 state, height, rowHeight, count, options, rowKey, row);
@@ -493,7 +551,7 @@ public final class Ui {
         if (!Float.isFinite(size) || size <= 0) throw new IllegalArgumentException("Invalid font size");
         var width = this.availableWidth();
         var lineHeight = Math.max(size * 1.45f, this.painter.measure("Hg", size, false).height());
-        this.column(width, 0, () -> {
+        this.column().width(width).children(() -> {
             for (var line : this.painter.wrap(text, width, size, false)) {
                 this.label(line, size, false, color, Math.max(lineHeight, this.painter.measure(line, size, false).height()));
             }
@@ -528,7 +586,7 @@ public final class Ui {
     /// @param icon leading icon, or null for a text-only button
     /// @param enabled whether the button accepts input
     /// @return whether the user activated the button
-    public boolean button(String label, ButtonVariant variant, Icon icon, boolean enabled) {
+    public boolean button(String label, ButtonVariant variant, @Nullable Icon icon, boolean enabled) {
         return this.controls.button(label, variant, icon, enabled);
     }
 
@@ -536,7 +594,7 @@ public final class Ui {
     /// @param label button text
     /// @param icon leading icon, or null
     /// @return button width in logical pixels
-    public float buttonWidth(String label, Icon icon) { return this.controls.buttonWidth(label, icon); }
+    public float buttonWidth(String label, @Nullable Icon icon) { return this.controls.buttonWidth(label, icon); }
 
     /// Disables the button when no clipboard is available.
     /// @param label button text
@@ -578,8 +636,20 @@ public final class Ui {
     /// @param detail trailing value, or an empty string
     /// @param selected whether the item is active
     /// @return whether the user activated the item
-    public boolean navItem(String label, Icon icon, int iconColor, String detail, boolean selected) {
-        return this.controls.navItem(label, icon, iconColor, detail, selected);
+    public boolean navItem(String label, @Nullable Icon icon, int iconColor, String detail, boolean selected) {
+        return this.navItem(label, "", icon, iconColor, detail, selected);
+    }
+
+    /// A selectable row that grows to fit its wrapped subtitle.
+    /// @param label navigation label
+    /// @param subtitle secondary text, or an empty string
+    /// @param icon leading icon, or `null`
+    /// @param iconColor icon color in `0xAARRGGBB`
+    /// @param detail trailing value, or an empty string
+    /// @param selected whether the item is active
+    /// @return whether the item was activated
+    public boolean navItem(String label, String subtitle, @Nullable Icon icon, int iconColor, String detail, boolean selected) {
+        return this.controls.navItem(label, subtitle, icon, iconColor, detail, selected);
     }
 
     /// Shows a checkbox beside its label.
@@ -725,24 +795,35 @@ public final class Ui {
         return this.interaction.group(options, () -> Selections.breadcrumb(this, this.controls, options));
     }
 
-    /// Opens an anchored list of choices.
-    /// @param state selection retained across frames
+    /// Selects an option by index.
+    /// @param key stable selector identity
+    /// @param selected current zero-based index, or `-1` for no selection
     /// @param placeholder text shown without a selection
-    /// @param options choices in original order
-    /// @return whether the selected index changed
-    public boolean select(SelectState state, String placeholder, ChoiceList options) {
-        return PopupChoices.select(this, this.controls, this.interaction, this.popups,
-                state, placeholder, options, false);
+    /// @param options choices in display order
+    /// @return the updated index, or `-1` for no selection
+    public int select(Object key, int selected, String placeholder, ChoiceList options) {
+        return this.choose(key, selected, placeholder, options, false);
     }
 
-    /// Opens an anchored list with a text filter.
-    /// @param state selection retained across frames
+    /// Selects an option while the framework retains the popup's search input.
+    /// @param key stable selector identity
+    /// @param selected current zero-based index, or `-1` for no selection
     /// @param placeholder text shown without a selection
-    /// @param options choices in original order
-    /// @return whether the selected index changed
-    public boolean comboBox(SelectState state, String placeholder, ChoiceList options) {
-        return PopupChoices.select(this, this.controls, this.interaction, this.popups,
-                state, placeholder, options, true);
+    /// @param options choices in unfiltered display order
+    /// @return the updated index in the original list, or `-1` for no selection
+    public int comboBox(Object key, int selected, String placeholder, ChoiceList options) {
+        return this.choose(key, selected, placeholder, options, true);
+    }
+
+    private int choose(Object key, int selected, String placeholder, ChoiceList options, boolean searchable) {
+        var state = this.selectors.computeIfAbsent(Objects.requireNonNull(key), _ -> new SelectState(selected));
+        state.index(selected);
+        this.choose(state, placeholder, options, searchable);
+        return state.index();
+    }
+
+    boolean choose(SelectState state, String placeholder, ChoiceList options, boolean searchable) {
+        return PopupChoices.select(this, this.controls, this.interaction, this.popups, state, placeholder, options, searchable);
     }
 
     /// Opens an action menu.
@@ -755,36 +836,40 @@ public final class Ui {
                 key, label, items);
     }
 
-    /// Places a full-width target and opens an action menu at the secondary press.
+    /// Opens a context menu over the full width and natural height of its target content.
     /// @param key stable identity for this menu
-    /// @param height target height in logical pixels
     /// @param items actions in display order
-    /// @param target content drawn within the target bounds
+    /// @param target content that defines the target bounds
     /// @return the activated zero-based index, or `-1` if none
-    public int contextMenu(Object key, float height, ChoiceList items, Runnable target) {
-        if (!Float.isFinite(height) || height < 0) throw new IllegalArgumentException("Invalid target height");
-        var bounds = this.layout.place(this.availableWidth(), height);
+    public int contextMenu(Object key, ChoiceList items, Runnable target) {
         return this.interaction.key(new ContextMenuKey(Objects.requireNonNull(key)), () -> {
-            this.painter.clip(bounds, () -> this.interaction.clip(bounds,
-                    () -> this.layout.containerContent(bounds, ContainerStyle.column(), target)));
+            var bounds = this.layout.container(this.availableWidth(), ContainerStyle.column(), target);
             return PopupChoices.contextMenu(this, this.controls, this.interaction, this.popups, bounds, items);
         });
     }
 
-    /// A single-line input. Focus and pointer capture follow its editing state.
-    /// @param state text and caret retained across frames
-    /// @param placeholder text shown when empty
-    /// @return change and submission events for this field
-    public TextEdit textInput(TextFieldState state, String placeholder) {
-        return this.textInput(state, placeholder, null);
+    /// Edits the supplied value, retaining caret and selection under a window key.
+    /// @param key stable input identity
+    /// @param value current text value
+    /// @param placeholder text shown when the value is empty
+    /// @return the resulting text and editing events for this build
+    public TextEdit textInput(Object key, String value, String placeholder) {
+        return this.textInput(key, value, placeholder, null);
     }
 
-    /// Shows a single-line input with an optional leading icon.
-    /// @param state text and caret retained across frames
-    /// @param placeholder text shown when empty
-    /// @param icon leading icon, or null
-    /// @return change and submission events for this field
-    public TextEdit textInput(TextFieldState state, String placeholder, Icon icon) {
+    /// Edits a supplied value with an optional leading icon.
+    /// @param key stable input identity
+    /// @param value current text value
+    /// @param placeholder text shown when the value is empty
+    /// @param icon leading icon, or `null`
+    /// @return the resulting text and editing events for this build
+    public TextEdit textInput(Object key, String value, String placeholder, @Nullable Icon icon) {
+        var state = this.textFields.computeIfAbsent(Objects.requireNonNull(key), _ -> new TextFieldState(value));
+        state.sync(value);
+        return this.editText(state, placeholder, icon);
+    }
+
+    TextEdit editText(TextFieldState state, String placeholder, @Nullable Icon icon) {
         return this.interaction.key(state, () ->
                 TextField.show(this.layout, this.painter, this.interaction, state, placeholder, icon));
     }
@@ -823,14 +908,22 @@ public final class Ui {
     /// @param month month to display
     /// @param selected current date selection, or `null`
     /// @return the chosen date, or the previous selection if unchanged
-    public LocalDate calendar(YearMonth month, LocalDate selected) {
+    public @Nullable LocalDate calendar(YearMonth month, @Nullable LocalDate selected) {
         return this.interaction.group(() -> Selections.calendar(this, this.controls, month, selected));
     }
 
     /// Shows an inline calendar that can be opened and closed.
-    /// @param state selection and displayed month retained across frames
-    /// @return whether the selected date changed
-    public boolean datePicker(DatePickerState state) { return Selections.datePicker(this, this.indicators, state); }
+    /// @param key stable date picker identity
+    /// @param selected current date, or `null`
+    /// @return the updated date, or `null` for no selection
+    public @Nullable LocalDate datePicker(Object key, @Nullable LocalDate selected) {
+        var state = this.dates.computeIfAbsent(Objects.requireNonNull(key), _ -> new DatePickerState(selected));
+        if (!Objects.equals(state.date(), selected)) state.date(selected);
+        this.pickDate(state);
+        return state.date();
+    }
+
+    boolean pickDate(DatePickerState state) { return Selections.datePicker(this, this.indicators, state); }
 
     /// Steps the time forward or backward across midnight.
     /// @param time current time
@@ -866,9 +959,9 @@ public final class Ui {
     public boolean treeItem(String label, boolean expanded, Runnable children) {
         var next = Selections.disclosureRow(this, label, expanded) != expanded;
         this.group(() -> {
-            if (next) this.row(0, () -> {
+            if (next) this.row().children(() -> {
                 this.space(18);
-                this.column(this.availableWidth(), 4, children);
+                this.column().gap(4).children(children);
             });
         });
         return next;
@@ -895,7 +988,7 @@ public final class Ui {
         Objects.requireNonNull(empty);
         return this.interaction.group(() -> {
             var next = new int[] {selected};
-            this.column(this.availableWidth(), 0, () -> next[0] = DataViews.table(this, this.layout, this.painter,
+            this.column().children(() -> next[0] = DataViews.table(this, this.layout, this.painter,
                     this.interaction, columns, rows, selected, rowKey, empty));
             return this.interaction.value(selected, next[0]);
         });
@@ -907,7 +1000,7 @@ public final class Ui {
     /// @param invalid whether to show the feedback as an error
     /// @param content control to build
     public void field(String label, String hint, boolean invalid, Runnable content) {
-        this.group(() -> this.column(this.availableWidth(), this.theme().metrics().spacing(), () -> {
+        this.group(() -> this.column().gap(this.theme().metrics().spacing()).children(() -> {
             this.caption(label);
             content.run();
             if (!hint.isEmpty()) {
@@ -921,7 +1014,7 @@ public final class Ui {
     /// @param title heading
     /// @param description explanation below the heading
     public void empty(String title, String description) {
-        this.column(this.availableWidth(), 4, () -> {
+        this.column().gap(4).children(() -> {
             this.heading(title);
             this.paragraph(description, 13, this.theme().muted());
         });

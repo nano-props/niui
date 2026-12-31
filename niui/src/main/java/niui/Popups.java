@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
 import niui.Layout.Rect;
+import org.jspecify.annotations.Nullable;
 
 /// One anchored popup at a time, painted above the normal layout.
 final class Popups {
@@ -16,13 +17,13 @@ final class Popups {
             Consumer<Rect> content) {}
 
     private final ScrollState scroll = new ScrollState();
-    private Object active, closing, owner;
+    private @Nullable Object active, closing, owner;
     private boolean initialFocus;
-    private Panel panel;
-    private Rect pointerAnchor;
-    private Rect panelBounds;
-    private MenuLabels menuLabels;
-    private Choice choice, pendingChoice;
+    private @Nullable Panel panel;
+    private @Nullable Rect pointerAnchor;
+    private @Nullable Rect panelBounds;
+    private @Nullable MenuLabels menuLabels;
+    private @Nullable Choice choice, pendingChoice;
     private List<Cmd> lastPaint = List.of();
 
     void begin() {
@@ -51,7 +52,7 @@ final class Popups {
         press.secondaryPressed = false;
     }
 
-    Input contextPress(Rect target, Interaction input) {
+    @Nullable Input contextPress(Rect target, Interaction input) {
         var popupCoversOwner = this.active != null && this.active.equals(input.inputLayer())
                 && Objects.equals(this.owner, input.layer());
         return input.contextPress(target, popupCoversOwner ? this.panelBounds : null);
@@ -66,7 +67,7 @@ final class Popups {
     }
 
     void choose(ChoiceList options, int index, Interaction input) {
-        this.pendingChoice = new Choice(this.active, options, index);
+        this.pendingChoice = new Choice(Objects.requireNonNull(this.active), options, index);
         this.close(input);
     }
 
@@ -92,27 +93,29 @@ final class Popups {
         }
     }
 
-    Object finish(Object front, Layout layout, Painter painter, Interaction input, Animations motion) {
+    @Nullable Object finish(@Nullable Object front, Layout layout, Painter painter, Interaction input, Animations motion) {
         if (!Objects.equals(this.owner, front)) {
             if (this.active != null) this.close(input);
             this.closing = null;
             this.lastPaint = List.of();
             return null;
         }
-        if (this.active != null) {
-            if (this.panel == null) {
+        var active = this.active;
+        var panel = this.panel;
+        if (active != null) {
+            if (panel == null) {
                 this.close(input);
             } else {
-                var bounds = this.place(layout, this.panel);
+                var bounds = this.place(layout, panel);
                 this.panelBounds = bounds;
-                input.inLayer(this.active, () -> {
+                input.inLayer(active, () -> {
                     var event = input.input();
-                    if (bounds.w() < 48 || bounds.h() < 2 * INSET + this.panel.minContentHeight()
+                    if (bounds.w() < 48 || bounds.h() < 2 * INSET + panel.minContentHeight()
                             || event.key == Input.Key.ESCAPE
                             || event.pointerPressed() && !bounds.contains(event.mouseX, event.mouseY)) {
                         this.close(input);
                     } else {
-                        this.paint(bounds, layout, painter, input, motion);
+                        this.paint(active, panel, bounds, layout, painter, input, motion);
                     }
                 });
             }
@@ -137,14 +140,14 @@ final class Popups {
         input.markChanged();
     }
 
-    private void paint(Rect bounds, Layout layout, Painter painter, Interaction input, Animations motion) {
-        var opacity = motion.fade(new Fade(this.active), true, Motion.FEEDBACK);
+    private void paint(Object active, Panel panel, Rect bounds, Layout layout, Painter painter, Interaction input, Animations motion) {
+        var opacity = motion.fade(new Fade(active), true, Motion.FEEDBACK);
         var commands = painter.capture(() -> {
             var theme = painter.theme();
             painter.outline(bounds, 8, theme.surface(), theme.border(), 1);
             var inner = bounds.inset(INSET);
             painter.clip(inner, () -> input.clip(inner, () -> layout.overlay(inner, 4,
-                    () -> this.panel.content().accept(inner))));
+                    () -> panel.content().accept(inner))));
         });
         if (this.closing == null) {
             this.lastPaint = commands;

@@ -10,6 +10,7 @@ import java.nio.file.Path;
 import java.util.Arrays;
 import niui.Cmd;
 import niui.icons.Icon;
+import org.jspecify.annotations.Nullable;
 
 /// Pixels to draw on: premultiplied BGRA, which reads as `0xAARRGGBB` in a little-endian int.
 /// `stride` is the number of pixels per row, which may be more than the width. Shapes are drawn
@@ -41,7 +42,7 @@ final class Surface {
     final double scale;
     private final MemorySegment px;
     /// A CoreGraphics context over the pixels, made for the first text.
-    private MemorySegment ctx;
+    private @Nullable MemorySegment ctx;
     private int[] row = new int[0];
     private int rowColor;
 

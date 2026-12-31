@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test;
 final class UiScrollTest extends UiTestSupport {
     @Test
     void thumbOverlaysFullWidthContentAndFadesAfterLeaving() {
-        var scroll = new ScrollState();
+        var scroll = new Object();
         this.input.mouseX = 60;
         this.input.mouseY = -1;
         App app = ui -> ui.scroll(scroll, 100, () -> {
@@ -44,7 +44,7 @@ final class UiScrollTest extends UiTestSupport {
 
     @Test
     void hiddenBarAllowsWheelAndKeyboardAndDoesNotReserveWidth() {
-        var scroll = new ScrollState();
+        var scroll = new Object();
         this.input.mouseX = 80;
         this.input.mouseY = 50;
         var options = new ScrollOptions(ScrollOptions.Scrollbar.NEVER, true);
@@ -54,22 +54,22 @@ final class UiScrollTest extends UiTestSupport {
         });
         this.input.scrollY = -35;
         this.frameAt(app, 0);
-        assertEquals(35, scroll.offset());
+        assertEquals(35, this.ui.scrollOffset(scroll));
         this.tab(app, false);
         this.input.key = Input.Key.END;
         this.frameAt(app, 20);
-        assertEquals(300, scroll.offset());
+        assertEquals(300, this.ui.scrollOffset(scroll));
         assertTrue(this.ui.commands().isEmpty());
     }
 
     @Test
     void thumbCapturesDragWithoutActivatingCoveredRowOrStealingFocus() {
-        var scroll = new ScrollState();
+        var scroll = new Object();
         var clicks = new int[1];
         var edit = new TextFieldState("");
         this.ui.reducedMotion(true);
         App app = ui -> {
-            ui.textInput(edit, "");
+            ui.editText(edit, "", null);
             ui.scroll(scroll, 100, () -> {
                 if (ui.navItem("First", false)) clicks[0]++;
                 ui.space(300);
@@ -88,7 +88,7 @@ final class UiScrollTest extends UiTestSupport {
         this.input.released = true;
         this.frameAt(app, 30);
 
-        assertTrue(scroll.offset() > 0);
+        assertTrue(this.ui.scrollOffset(scroll) > 0);
         assertEquals(0, clicks[0]);
         this.input.text = "a";
         this.frameAt(app, 40);
@@ -97,7 +97,7 @@ final class UiScrollTest extends UiTestSupport {
 
     @Test
     void autoGutterKeepsWidthAndScrollModeOnlyShowsAtEdgeOrDuringScroll() {
-        var scroll = new ScrollState();
+        var scroll = new Object();
         this.ui.reducedMotion(true);
         App auto = ui -> ui.scroll(scroll, 100, new ScrollOptions(ScrollOptions.Scrollbar.AUTO, true), () -> {
             assertEquals(186, ui.availableWidth());
@@ -106,7 +106,7 @@ final class UiScrollTest extends UiTestSupport {
         this.frameAt(auto, 0);
         assertEquals(6, this.thumb().w());
 
-        var edgeScroll = new ScrollState();
+        var edgeScroll = new Object();
         App edge = ui -> ui.scroll(edgeScroll, 100, new ScrollOptions(ScrollOptions.Scrollbar.SCROLL, false),
                 () -> ui.space(400));
         this.input.mouseX = 80;

@@ -12,13 +12,57 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 final class UiLayoutTest extends UiTestSupport {
     @Test
+    void sizedRowMeasuresTrailingContentBeforeDistributingWidthAndCentersItems() {
+        var color = 0xFF112233;
+        App app = ui -> ui.row().fillWidth().height(50).gap(10).alignItems(Container.Alignment.CENTER).children(() -> {
+            ui.column().width(30).height(10).background(color).children(() -> {});
+            ui.column().fillWidth().height(20).background(color).children(() -> {});
+            ui.column().growWidth(2).height(30).background(color).children(() -> {});
+            ui.column().width(20).height(40).background(color).children(() -> {});
+        });
+        this.frame(app);
+        var boxes = this.boxes(color);
+        assertEquals(List.of(0f, 40f, 90f, 180f), boxes.stream().map(Cmd.Box::x).toList());
+        assertEquals(List.of(30f, 40f, 80f, 20f), boxes.stream().map(Cmd.Box::w).toList());
+        assertEquals(List.of(20f, 15f, 10f, 5f), boxes.stream().map(Cmd.Box::y).toList());
+
+        assertTrue(this.ui.build(app, this.input, 260, 240));
+        assertEquals(List.of(30f, 60f, 120f, 20f), this.boxes(color).stream().map(Cmd.Box::w).toList());
+    }
+
+    @Test
+    void columnDistributesHeightAndAlignsFixedWidthChildrenToTheEnd() {
+        var color = 0xFF112233;
+        this.frame(ui -> ui.column().height(170).gap(10).alignItems(Container.Alignment.END).children(() -> {
+            ui.column().width(60).height(30).background(color).children(() -> {});
+            ui.column().width(50).fillHeight().background(color).children(() -> {});
+            ui.column().width(40).growHeight(2).background(color).children(() -> {});
+        }));
+        var boxes = this.boxes(color);
+        assertEquals(List.of(140f, 150f, 160f), boxes.stream().map(Cmd.Box::x).toList());
+        assertEquals(List.of(0f, 40f, 90f), boxes.stream().map(Cmd.Box::y).toList());
+        assertEquals(List.of(30f, 40f, 80f), boxes.stream().map(Cmd.Box::h).toList());
+    }
+
+    private List<Cmd.Box> boxes(int color) {
+        return this.ui.commands().stream().map(UiLayoutTest::unclip)
+                .filter(command -> command instanceof Cmd.Box box && box.fill() == color)
+                .map(Cmd.Box.class::cast).toList();
+    }
+
+    private static Cmd unclip(Cmd command) {
+        while (command instanceof Cmd.Clipped clip) command = clip.content();
+        return command;
+    }
+
+    @Test
     void imagesFitTheirSlotWithoutChangingTheLayoutOfFollowingWidgets() {
         var pixels = new int[] {0xFFFF0000, 0x8000FF00};
         var bitmap = Bitmap.fromArgb(2, 1, pixels);
         pixels[0] = 0;
         assertEquals(0xFFFF0000, bitmap.premultipliedArgb(0, 0));
         assertEquals(0x80008000, bitmap.premultipliedArgb(1, 0));
-        this.frame(ui -> ui.row(0, () -> {
+        this.frame(ui -> ui.row().children(() -> {
             ui.image(bitmap, 32, 40);
             ui.text("Caption");
         }));
@@ -31,7 +75,7 @@ final class UiLayoutTest extends UiTestSupport {
     void narrowingAControlDoesNotTransferKeyboardActivation(String control) {
         var activations = new int[1];
         App app = ui -> {
-            ui.column(ui.width() < 150 ? 12 : 80, 0, () -> {
+            ui.column().width(ui.width() < 150 ? 12 : 80).children(() -> {
                 switch (control) {
                     case "switch" -> ui.toggleSwitch("Sync", false);
                     case "checkbox" -> ui.checkbox("Sync", false);
@@ -64,7 +108,7 @@ final class UiLayoutTest extends UiTestSupport {
                 return text.equals(label) ? new Metrics(83.3f, 11, 3) : super.measure(text, size, bold);
             }
         });
-        App app = u -> u.row(0, () -> {
+        App app = u -> u.row().children(() -> {
             u.space(u.availableWidth() - u.buttonWidth(label, Icons.ARROW_UP));
             u.button(label, ButtonVariant.PRIMARY, Icons.ARROW_UP, true);
         });
@@ -98,7 +142,7 @@ final class UiLayoutTest extends UiTestSupport {
 
     @Test
     void narrowControlsReserveOnlyTheirAvailableWidth() {
-        this.frame(ui -> ui.column(48, 4, () -> {
+        this.frame(ui -> ui.column().width(48).gap(4).children(() -> {
             ui.button("A long button", ButtonVariant.SECONDARY, Icons.REFRESH, true);
             ui.badge("A long badge", Tone.INFO);
             ui.kbd("Command Shift Return");
@@ -118,9 +162,9 @@ final class UiLayoutTest extends UiTestSupport {
                 t.hover(), t.pressed(), t.selection(), new Theme.Metrics(40, 44, 5, 20, 16, 8));
         this.frame(ui -> {
             ui.theme(theme);
-            ui.container(200, ContainerStyle.row().padding(4).gap(6), () -> {
+            ui.container(ContainerStyle.row().padding(4).gap(6)).width(200).children(() -> {
                 ui.button("Check", ButtonVariant.PRIMARY, Icons.REFRESH, true);
-                ui.column(ui.availableWidth(), 0, () -> ui.textInput(new TextFieldState(""), "", Icons.SEARCH));
+                ui.column().children(() -> ui.textInput("search", "", "", Icons.SEARCH));
             });
         });
         var icons = this.ui.commands().stream().filter(Cmd.Glyph.class::isInstance)
@@ -137,8 +181,8 @@ final class UiLayoutTest extends UiTestSupport {
     void panelsReserveTheirSizeAndClipOverflowingControls() {
         var clicks = new int[1];
         App app = ui -> {
-            ui.row(0, () -> {
-                ui.container(100, 40, ContainerStyle.column().rounded(12).padding(8).gap(4).background(0xFFFFFFFF), () -> {
+            ui.row().children(() -> {
+                ui.container(ContainerStyle.column().rounded(12).padding(8).gap(4).background(0xFFFFFFFF)).width(100).height(40).children(() -> {
                     ui.space(40);
                     if (ui.button("Outside", ButtonVariant.SECONDARY)) clicks[0]++;
                 });
@@ -167,7 +211,7 @@ final class UiLayoutTest extends UiTestSupport {
 
     @Test
     void scrollClipsContentAndConsumesWheel() {
-        var state = new ScrollState();
+        var state = new Object();
         var activations = new int[1];
         App app = ui -> ui.scroll(state, 42, () -> {
             ui.button("First", ButtonVariant.SECONDARY);
@@ -188,7 +232,7 @@ final class UiLayoutTest extends UiTestSupport {
         this.input.mouseY = 20;
         this.input.scrollY = -56;
         this.frame(app);
-        assertEquals(56, state.offset(), "Wheel distance should be applied once");
+        assertEquals(56, this.ui.scrollOffset(state), "Wheel distance should be applied once");
         this.input.mouseY = 24;
         this.input.down = this.input.pressed = true;
         this.frame(app);
@@ -200,7 +244,7 @@ final class UiLayoutTest extends UiTestSupport {
 
     @Test
     void virtualListBuildsVisibleRowsOnly() {
-        var state = new ScrollState();
+        var state = new Object();
         var visible = new java.util.ArrayList<Integer>();
         App app = ui -> ui.virtualList(state, 84, 30, 20_000, Integer::valueOf, index -> {
             visible.add(index);
@@ -211,7 +255,7 @@ final class UiLayoutTest extends UiTestSupport {
         assertTrue(this.ui.commands().size() < 20);
 
         visible.clear();
-        state.offset(300_025);
+        this.ui.scrollTo(state, 300_025);
         this.frame(app);
         assertEquals(List.of(10_000, 10_001, 10_002, 10_003), visible);
         assertTrue(this.ui.commands().size() < 20);
@@ -219,8 +263,8 @@ final class UiLayoutTest extends UiTestSupport {
 
     @Test
     void virtualListBuildsOnlyRowsInsideAncestorViewport() {
-        var outer = new ScrollState();
-        var inner = new ScrollState();
+        var outer = new Object();
+        var inner = new Object();
         var visible = new ArrayList<Integer>();
         App app = ui -> ui.scroll(outer, 100, () -> {
             ui.space(396);
@@ -229,7 +273,7 @@ final class UiLayoutTest extends UiTestSupport {
         this.frame(app);
         assertTrue(visible.isEmpty());
 
-        outer.offset(480);
+        this.ui.scrollTo(outer, 480);
         this.frame(app);
         assertEquals(List.of(2, 3, 4), visible);
     }
@@ -237,8 +281,8 @@ final class UiLayoutTest extends UiTestSupport {
     @Test
     void contentSizedContainersStackAndAdvanceTheLayout() {
         this.frame(ui -> {
-            ui.container(140, ui.theme().card(), () -> ui.heading("First"));
-            ui.container(120, ui.theme().card(), () -> ui.heading("Second"));
+            ui.container(ui.theme().card()).width(140).children(() -> ui.heading("First"));
+            ui.container(ui.theme().card()).width(120).children(() -> ui.heading("Second"));
             ui.text("After");
         });
         var cards = this.ui.commands().stream()
@@ -256,7 +300,7 @@ final class UiLayoutTest extends UiTestSupport {
 
     @Test
     void scrollbarChangesDoNotMoveFocusToAnotherAction() {
-        var scroll = new ScrollState();
+        var scroll = new Object();
         var expanded = new boolean[1];
         var activated = new String[1];
         App app = u -> {
@@ -283,7 +327,7 @@ final class UiLayoutTest extends UiTestSupport {
 
     @Test
     void scrollbarKeepsItsFocusWhenContentAddsAControl() {
-        var scroll = new ScrollState();
+        var scroll = new Object();
         var expanded = new boolean[1];
         App app = u -> u.scroll(scroll, 40, () -> {
             if (expanded[0]) u.button("Details", ButtonVariant.SECONDARY);
@@ -295,6 +339,6 @@ final class UiLayoutTest extends UiTestSupport {
         this.frame(app);
         this.input.key = Input.Key.END;
         this.frame(app);
-        assertTrue(scroll.offset() > 0);
+        assertTrue(this.ui.scrollOffset(scroll) > 0);
     }
 }

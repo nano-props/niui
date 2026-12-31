@@ -1,13 +1,14 @@
 package niui;
 
 import java.util.Locale;
+import org.jspecify.annotations.Nullable;
 
-/// Application-owned selected index. Use -1 for no selection.
-public final class SelectState {
+/// Selection snapshot and search state for a choice popup.
+final class SelectState {
     private int index;
-    private ChoiceList matchedChoices;
-    private String query;
-    private ChoiceList.Matches matches;
+    private @Nullable ChoiceList matchedChoices;
+    private String query = "";
+    private ChoiceList.@Nullable Matches matches;
     final TextFieldState filter = new TextFieldState("");
 
     /// Creates a selection for a choice control.
@@ -25,7 +26,7 @@ public final class SelectState {
 
     ChoiceList.Matches matches(ChoiceList choices) {
         var query = this.filter.text().strip().toLowerCase(Locale.ROOT);
-        if (choices != this.matchedChoices || !query.equals(this.query)) {
+        if (this.matches == null || choices != this.matchedChoices || !query.equals(this.query)) {
             this.matchedChoices = choices;
             this.query = query;
             this.matches = choices.match(query);

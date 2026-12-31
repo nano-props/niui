@@ -9,19 +9,20 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
 import niui.Layout.Rect;
+import org.jspecify.annotations.Nullable;
 
 /// Tracks widget identity, pointer capture and keyboard focus between build passes.
 final class Interaction {
     record Response(boolean hover, boolean held, boolean clicked, boolean focused, boolean captured,
             boolean showFocus, Object id) {}
 
-    private record Scope(Scope parent, Object key) {}
-    private record Id(Scope scope, int index) {}
-    record InputTarget(Object layer, Id focus, Id capture) {}
+    private record Scope(@Nullable Scope parent, Object key) {}
+    private record Id(@Nullable Scope scope, int index) {}
+    record InputTarget(@Nullable Object layer, @Nullable Id focus, @Nullable Id capture) {}
 
-    private record Group(int index, Object identity) {}
+    private record Group(int index, @Nullable Object identity) {}
     private record FocusTarget(Id id, boolean enabled) {}
-    private record ValueChange(Object previous, Object next) {}
+    private record ValueChange(@Nullable Object previous, @Nullable Object next) {}
 
     private List<FocusTarget> focusOrder = new ArrayList<>();
     private List<FocusTarget> nextFocusOrder = new ArrayList<>();
@@ -29,14 +30,14 @@ final class Interaction {
     private Map<Id, ValueChange> valueChanges = new HashMap<>();
     private Map<Id, ValueChange> nextValueChanges = new HashMap<>();
     private final Input idleInput = new Input();
-    private Input input;
-    private Scope scope;
+    private Input input = this.idleInput;
+    private @Nullable Scope scope;
     private int nextId;
-    private Id active, focus, focusBeforePress;
+    private @Nullable Id active, focus, focusBeforePress;
     private float pressX, pressY;
-    private final Map<Object, Id> coveredFocus = new HashMap<>();
-    private Object inputLayer, layer;
-    private Rect clip;
+    private final Map<@Nullable Object, Id> coveredFocus = new HashMap<>();
+    private @Nullable Object inputLayer, layer;
+    private Rect clip = new Rect(0, 0, 0, 0);
     private boolean changed, keyboardFocus, activationClaimed;
     private boolean focusNext;
 
@@ -83,7 +84,7 @@ final class Interaction {
         }
     }
 
-    private static int focusIndex(List<FocusTarget> order, Id id) {
+    private static int focusIndex(List<FocusTarget> order, @Nullable Id id) {
         if (id == null) return -1;
         for (var i = 0; i < order.size(); i++) {
             if (order.get(i).id().equals(id)) return i;
@@ -92,7 +93,7 @@ final class Interaction {
     }
 
     /// Ends a build pass. Returns true if a widget changed state, so the interface must be built again.
-    boolean end(Object nextLayer, Set<Object> mountedLayers) {
+    boolean end(@Nullable Object nextLayer, Set<@Nullable Object> mountedLayers) {
         if (!this.input.down || this.active != null && !this.nextFocusOrder.contains(new FocusTarget(this.active, true))) {
             this.active = null;
         }
@@ -134,12 +135,12 @@ final class Interaction {
         return next;
     }
 
-    <T> T value(T previous, T next) {
+    <T extends @Nullable Object> T value(T previous, T next) {
         if (!Objects.equals(previous, next)) this.valueChanged(previous, next);
         return next;
     }
 
-    private void valueChanged(Object previous, Object next) {
+    private void valueChanged(@Nullable Object previous, @Nullable Object next) {
         var id = new Id(this.scope, this.nextId);
         var change = new ValueChange(previous, next);
         this.nextValueChanges.put(id, change);
@@ -147,9 +148,9 @@ final class Interaction {
         if (!change.equals(this.valueChanges.get(id))) this.markChanged();
     }
 
-    Object layer() { return this.layer; }
+    @Nullable Object layer() { return this.layer; }
 
-    Object inputLayer() { return this.inputLayer; }
+    @Nullable Object inputLayer() { return this.inputLayer; }
 
     InputTarget inputTarget(Input event) {
         var keyboard = event.key != null || !event.text.isEmpty();
@@ -159,7 +160,7 @@ final class Interaction {
 
     void cancelCapture() { this.active = null; }
 
-    <T> T focusedKey(Class<T> type) {
+    <T> @Nullable T focusedKey(Class<T> type) {
         if (this.blocked()) return null;
         for (var scope = this.focus == null ? null : this.focus.scope(); scope != null; scope = scope.parent()) {
             if (type.isInstance(scope.key())) return type.cast(scope.key());
@@ -199,7 +200,7 @@ final class Interaction {
     }
 
     /// Allows a context target behind a popup to handle a secondary press outside that popup.
-    Input contextPress(Rect target, Rect coveringPopup) {
+    @Nullable Input contextPress(Rect target, @Nullable Rect coveringPopup) {
         if (!this.input.secondaryPressed) return null;
         var x = this.input.mouseX;
         var y = this.input.mouseY;
@@ -217,7 +218,7 @@ final class Interaction {
         });
     }
 
-    <R> R key(Object key, Supplier<R> body) {
+    <R extends @Nullable Object> R key(Object key, Supplier<R> body) {
         var parent = this.scope;
         var parentId = this.nextId;
         var child = new Scope(parent, Objects.requireNonNull(key));
@@ -236,11 +237,11 @@ final class Interaction {
         this.key(new Group(this.nextId++, null), body);
     }
 
-    <R> R group(Supplier<R> body) {
+    <R extends @Nullable Object> R group(Supplier<R> body) {
         return this.group(null, body);
     }
 
-    <R> R group(Object identity, Supplier<R> body) {
+    <R extends @Nullable Object> R group(@Nullable Object identity, Supplier<R> body) {
         return this.key(new Group(this.nextId++, identity), body);
     }
 

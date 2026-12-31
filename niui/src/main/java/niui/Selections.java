@@ -8,6 +8,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.function.IntConsumer;
 import niui.icons.Icons;
+import org.jspecify.annotations.Nullable;
 
 /// Compositions that return an application-owned choice.
 final class Selections {
@@ -24,7 +25,7 @@ final class Selections {
         var height = ui.theme().metrics().controlHeight();
         var numbered = available >= 440;
         var numberWidth = Math.clamp(available - 100, 0, 150);
-        ui.row(5, () -> {
+        ui.row().gap(5).children(() -> {
             ui.key("previous", () -> {
                 if (ui.button("", ButtonVariant.OUTLINE, Icons.CHEVRON_LEFT, current > 0)) next[0] = current - 1;
             });
@@ -57,7 +58,7 @@ final class Selections {
 
     static int breadcrumb(Ui ui, Controls controls, List<String> path) {
         var selected = new int[] {-1};
-        ui.row(4, () -> {
+        ui.row().gap(4).children(() -> {
             for (var i = 0; i < path.size(); i++) {
                 if (i != 0) controls.breadcrumbSeparator();
                 if (i == path.size() - 1) controls.breadcrumbEnd(path.get(i));
@@ -71,7 +72,7 @@ final class Selections {
         if (step <= 0) throw new IllegalArgumentException("Step must be positive");
         var current = Math.clamp(value, minimum, maximum);
         var next = new int[] {current};
-        ui.row(8, () -> {
+        ui.row().gap(8).children(() -> {
             if (ui.button("", ButtonVariant.OUTLINE, Icons.MINUS, current > minimum)) {
                 next[0] = (int) Math.max(minimum, (long) current - step);
             }
@@ -91,7 +92,7 @@ final class Selections {
     static boolean disclosure(Ui ui, String title, boolean open, Runnable contents) {
         var next = disclosureRow(ui, title, open) != open;
         ui.group(() -> {
-            if (next) ui.column(ui.availableWidth(), 8, contents);
+            if (next) ui.column().gap(8).children(contents);
         });
         return next;
     }
@@ -105,7 +106,7 @@ final class Selections {
             var open = disclosureRow(ui, titles.get(i), wasOpen) != wasOpen;
             if (open != wasOpen) next = open ? i : -1;
             if (open && (next == i || next == current)) {
-                ui.key(index, () -> ui.column(ui.availableWidth(), 8, () -> content.accept(index)));
+                ui.key(index, () -> ui.column().gap(8).children(() -> content.accept(index)));
             }
         }
         return next;
@@ -117,7 +118,7 @@ final class Selections {
             var label = before == null ? "Choose a date" : before.toString();
             if (ui.navItem(label, Icons.CALENDAR, ui.theme().muted(), "", state.open)) state.open = !state.open;
             if (!state.open) return;
-            ui.row(6, () -> {
+            ui.row().gap(6).children(() -> {
                 var canGoBack = state.month.getYear() > Year.MIN_VALUE || state.month.getMonthValue() > 1;
                 if (ui.button("", ButtonVariant.OUTLINE, Icons.CHEVRON_LEFT, canGoBack)) state.month = state.month.minusMonths(1);
                 indicators.badge(state.month.toString(), Tone.INFO, ui.theme().metrics().controlHeight());
@@ -136,7 +137,7 @@ final class Selections {
     static LocalTime timeInput(Ui ui, Indicators indicators, LocalTime value, int stepMinutes) {
         if (stepMinutes < 1 || stepMinutes >= 1440) throw new IllegalArgumentException("Invalid minute step");
         var next = new LocalTime[] {value};
-        ui.row(8, () -> {
+        ui.row().gap(8).children(() -> {
             if (ui.button("", ButtonVariant.OUTLINE, Icons.MINUS, true)) next[0] = value.minusMinutes(stepMinutes);
             indicators.key(TIME.format(value), ui.theme().metrics().controlHeight());
             if (ui.button("", ButtonVariant.OUTLINE, Icons.PLUS, true)) next[0] = value.plusMinutes(stepMinutes);
@@ -144,17 +145,17 @@ final class Selections {
         return next[0];
     }
 
-    static LocalDate calendar(Ui ui, Controls controls, YearMonth month, LocalDate selected) {
-        var next = new LocalDate[] {selected};
+    static @Nullable LocalDate calendar(Ui ui, Controls controls, YearMonth month, @Nullable LocalDate selected) {
+        var next = new @Nullable LocalDate[] {selected};
         var first = month.atDay(1).getDayOfWeek().getValue() - 1;
         var cell = Math.min(42, Math.max(0, (ui.availableWidth() - 18) / 7));
         if (cell < 1) return selected;
-        ui.row(3, () -> {
+        ui.row().gap(3).children(() -> {
             for (var day : DAYS) controls.headerCell(day, cell, 21);
         });
         for (var week = 0; week < 6; week++) {
             var start = week * 7 - first;
-            ui.row(3, () -> {
+            ui.row().gap(3).children(() -> {
                 for (var column = 0; column < 7; column++) {
                     var day = start + column + 1;
                     if (day < 1 || day > month.lengthOfMonth()) {

@@ -13,6 +13,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BiConsumer;
+import org.jspecify.annotations.Nullable;
 
 /// Shows frames through `IOSurface`s set as the contents of a `CALayer`: the CPU draws straight
 /// into memory the compositor reads, with no copy.
@@ -58,7 +59,7 @@ final class Presenter implements AutoCloseable {
     private final List<Buffer> buffers = new ArrayList<>();
     /// The damage of recent frames, newest first.
     private final ArrayDeque<Region> history = new ArrayDeque<>();
-    private Buffer shown;
+    private @Nullable Buffer shown;
     private int width, height;
     private double scale;
     private long serial;
@@ -173,7 +174,7 @@ final class Presenter implements AutoCloseable {
     }
 
     /// Finds a writable surface without blocking the AppKit thread.
-    private Buffer acquire() {
+    private @Nullable Buffer acquire() {
         Buffer free = null;
         for (var b : this.buffers) {
             if (b != this.shown && !b.inUse() && (free == null || b.drawn > free.drawn)) free = b;

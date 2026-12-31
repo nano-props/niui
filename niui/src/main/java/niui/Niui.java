@@ -2,6 +2,7 @@ package niui;
 
 import java.util.Objects;
 import niui.mac.MacWindow;
+import org.jspecify.annotations.Nullable;
 
 /// Opens an application window on macOS.
 public final class Niui {
@@ -44,7 +45,7 @@ public final class Niui {
     /// @param style window framing and backdrop
     /// @param trafficLights optional position for native buttons in a material window
     public record WindowOptions(String title, int width, int height, int minWidth, int minHeight, WindowStyle style,
-                                TrafficLights trafficLights) {
+                                @Nullable TrafficLights trafficLights) {
         /// Uses the system's default window button placement.
         /// @param title window title
         /// @param width initial content width

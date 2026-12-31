@@ -3,6 +3,7 @@ package niui;
 import java.util.Objects;
 import niui.Layout.Rect;
 import niui.icons.Icons;
+import org.jspecify.annotations.Nullable;
 
 /// Shared behavior for anchored commands, selection and searchable selection.
 final class PopupChoices {
@@ -26,8 +27,7 @@ final class PopupChoices {
                     searchable ? state : null, ui.availableWidth(), false);
             var index = next >= 0 ? next : selected;
             if (index == previous) return false;
-            state.index(index);
-            input.markChanged();
+            state.index(input.value(previous, index));
             return true;
         });
     }
@@ -53,7 +53,7 @@ final class PopupChoices {
     }
 
     private static int show(Ui ui, Controls controls, Interaction input, Popups popups,
-            String label, ChoiceList options, int selected, SelectState searchable, float triggerWidth,
+            String label, ChoiceList options, int selected, @Nullable SelectState searchable, float triggerWidth,
             boolean actionMenu) {
         var key = input.scopedKey(Part.PANEL);
         var next = popups.take(key, options, input);
@@ -79,7 +79,7 @@ final class PopupChoices {
     }
 
     private static void declare(Ui ui, Controls controls, Interaction input, Popups popups, Object key, Rect anchor,
-            float width, ChoiceList options, ChoiceList.Matches matches, int selected, TextFieldState filter) {
+            float width, ChoiceList options, ChoiceList.Matches matches, int selected, @Nullable TextFieldState filter) {
         var height = 2 * Popups.INSET + Math.clamp(matches.size(), 1, VISIBLE_ROWS) * ui.theme().metrics().rowHeight()
                 + (filter == null ? 0 : ui.theme().metrics().controlHeight() + 4);
         popups.declare(key, anchor, width, height, minRowHeight(ui),
@@ -87,14 +87,14 @@ final class PopupChoices {
     }
 
     private static void contents(Ui ui, Controls controls, Interaction input, Popups popups, ChoiceList options,
-            ChoiceList.Matches matches, int selected, TextFieldState filter, Rect bounds) {
+            ChoiceList.Matches matches, int selected, @Nullable TextFieldState filter, Rect bounds) {
         var height = bounds.h();
         var filterHeight = ui.theme().metrics().controlHeight() + 4;
         var initial = popups.takeInitialFocus(input);
         if (filter != null && height >= filterHeight + minRowHeight(ui)) {
             if (initial) input.focusNext();
             initial = false;
-            if (ui.textInput(filter, "Search options", Icons.SEARCH).changed()) popups.scroll().offset(0);
+            if (ui.editText(filter, "Search options", Icons.SEARCH).changed()) popups.scroll().offset(0);
             ui.space(4);
             height -= filterHeight;
         } else if (filter != null) {
@@ -110,11 +110,11 @@ final class PopupChoices {
         var rowToFocus = initial ? Math.max(0, matches.row(selected))
                 : navigate(input, options, visibleOptions);
         if (rowToFocus >= 0) reveal(popups.scroll(), rowToFocus, rowHeight, height);
-        ui.virtualList(popups.scroll(), height, rowHeight, visibleOptions.size(),
+        ui.virtualList(popups.scroll(), height, rowHeight, visibleOptions.size(), ScrollOptions.DEFAULT,
                 row -> new OptionKey(options, visibleOptions.index(row)), row -> {
                     var index = visibleOptions.index(row);
                     ui.space(2);
-                    ui.row(0, () -> {
+                    ui.row().children(() -> {
                         ui.space(2);
                         if (row == rowToFocus) input.focusNext();
                         if (controls.popupOption(options.label(index), selected == index,

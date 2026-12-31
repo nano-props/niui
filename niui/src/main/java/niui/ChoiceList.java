@@ -3,10 +3,11 @@ package niui;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import org.jspecify.annotations.Nullable;
 
 /// Immutable labels for menus and selection controls. Reuse an instance until the choices change.
 public final class ChoiceList {
-    record Matches(int size, int[] indices) {
+    record Matches(int size, int @Nullable [] indices) {
         int index(int row) { return this.indices == null ? row : this.indices[row]; }
 
         int row(int index) {

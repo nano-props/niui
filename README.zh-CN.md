@@ -22,9 +22,9 @@ public final class Counter implements App {
 
     @Override
     public void ui(Ui ui) {
-        ui.container(320, ui.theme().card(), () -> {
+        ui.container(ui.theme().card()).width(320).children(() -> {
             ui.heading("已点击 " + this.count + " 次");
-            ui.row(8, () -> {
+            ui.row().gap(8).children(() -> {
                 if (ui.button("点击", ButtonVariant.PRIMARY)) this.count++;
                 if (ui.button("重置", ButtonVariant.SECONDARY)) this.count = 0;
             });

@@ -23,7 +23,7 @@ final class UiInputTest extends UiTestSupport {
         void show(Ui ui) {
             for (var i = 0; i < this.states.length; i++) {
                 var enabled = i == this.states.length - 1 ? this.available : this.states[i + 1].index() >= 0;
-                ui.select(this.states[i], "Choose", enabled ? this.items : this.empty);
+                ui.choose(this.states[i], "Choose", enabled ? this.items : this.empty, false);
             }
         }
     }
@@ -45,7 +45,7 @@ final class UiInputTest extends UiTestSupport {
         var cascade = new Cascade();
         var editor = new TextFieldState("Text");
         App app = ui -> {
-            ui.textInput(editor, "");
+            ui.editText(editor, "", null);
             cascade.show(ui);
         };
         this.frame(app);
@@ -71,8 +71,8 @@ final class UiInputTest extends UiTestSupport {
         var first = new TextFieldState("First");
         var second = new TextFieldState("Second");
         App app = ui -> {
-            ui.textInput(first, "");
-            ui.textInput(second, "");
+            ui.editText(first, "", null);
+            ui.editText(second, "", null);
             cascade.show(ui);
         };
         this.frame(app);
@@ -147,9 +147,9 @@ final class UiInputTest extends UiTestSupport {
         var first = new TextFieldState("First");
         var second = new TextFieldState("Second");
         var state = new TextFieldState[] {first};
-        var dialog = new DialogState();
+        var dialog = new Object();
         App app = ui -> {
-            ui.textInput(state[0], "");
+            ui.editText(state[0], "", null);
             cascade.show(ui);
             ui.dialog(dialog, "Confirm", () -> ui.text("Dialog content"));
         };
@@ -158,7 +158,7 @@ final class UiInputTest extends UiTestSupport {
         this.input.text = "!";
         this.invalidateChoices(app, cascade);
 
-        if (openDialog) dialog.open();
+        if (openDialog) this.ui.openDialog(dialog);
         else state[0] = second;
         this.frame(app);
         assertEquals("First", first.text());
@@ -169,13 +169,15 @@ final class UiInputTest extends UiTestSupport {
     @Test
     void inputOverflowCancelsTheBacklogAndLeavesTheEditorUsable() {
         var editor = new TextFieldState("");
-        var state = new SelectState(-1);
-        var empty = ChoiceList.of();
         var stalled = new boolean[1];
+        var passes = new int[1];
         App app = ui -> {
-            ui.textInput(editor, "");
-            if (stalled[0]) state.index(0);
-            ui.select(state, "Choose", empty);
+            ui.editText(editor, "", null);
+            if (stalled[0]) {
+                // Keep changing a measured child on every pass so input stays queued.
+                ui.row().fillWidth().alignItems(Container.Alignment.CENTER)
+                        .children(() -> ui.space(++passes[0] % 2));
+            }
         };
         this.frame(app);
         this.tab(app, false);

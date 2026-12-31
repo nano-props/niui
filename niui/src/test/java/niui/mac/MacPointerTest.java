@@ -17,7 +17,6 @@ import java.lang.foreign.MemorySegment;
 import niui.App;
 import niui.Clipboard;
 import niui.Input;
-import niui.TextFieldState;
 import niui.Ui;
 import org.junit.jupiter.api.Test;
 
@@ -38,8 +37,7 @@ final class MacPointerTest {
                 }
             };
             var ui = new Ui(fonts);
-            var state = new TextFieldState("abcdef");
-            App field = view -> view.textInput(state, "");
+            App field = view -> view.textInput("name", "abcdef", "");
             assertTrue(ui.build(field, input, 200, 240));
 
             var mouseEvent = Linker.nativeLinker().downcallHandle(Sym.objc_msgSend, FunctionDescriptor.of(ADDRESS,

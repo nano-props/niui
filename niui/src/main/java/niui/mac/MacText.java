@@ -12,6 +12,7 @@ import java.util.HashMap;
 import java.util.Map;
 import niui.Cmd;
 import niui.Fonts;
+import org.jspecify.annotations.Nullable;
 
 /// Text through CoreText: macOS provides the system font, shaping and font fallback (CJK, emoji).
 /// Each line is shaped once and cached; CoreGraphics draws it, with its own glyph cache.
@@ -26,7 +27,7 @@ final class MacText implements Fonts, AutoCloseable {
     static final class Line {
         private final MemorySegment ref;
         private final Metrics metrics;
-        private Mac.Rect ink;
+        private Mac.@Nullable Rect ink;
 
         Line(MemorySegment ref, Metrics metrics) {
             this.ref = ref;

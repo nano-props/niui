@@ -10,6 +10,9 @@ import java.util.Objects;
 /// @param background interior color
 /// @param border one-logical-pixel outline, or zero for no outline
 public record ContainerStyle(Axis axis, float padding, float gap, float radius, int background, int border) {
+    private static final ContainerStyle ROW = new ContainerStyle(Axis.ROW, 0, 0, 0, 0, 0);
+    private static final ContainerStyle COLUMN = new ContainerStyle(Axis.COLUMN, 0, 0, 0, 0, 0);
+
     /// Direction in which children are placed.
     public enum Axis {
         /// Children are placed from left to right.
@@ -25,10 +28,10 @@ public record ContainerStyle(Axis axis, float padding, float gap, float radius, 
     }
 
     /// {@return a plain horizontal container style}
-    public static ContainerStyle row() { return new ContainerStyle(Axis.ROW, 0, 0, 0, 0, 0); }
+    public static ContainerStyle row() { return ROW; }
 
     /// {@return a plain vertical container style}
-    public static ContainerStyle column() { return new ContainerStyle(Axis.COLUMN, 0, 0, 0, 0, 0); }
+    public static ContainerStyle column() { return COLUMN; }
 
     /// {@return this style with the given inset}
     /// @param value inset in logical pixels

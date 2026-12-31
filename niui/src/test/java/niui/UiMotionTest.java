@@ -152,8 +152,8 @@ final class UiMotionTest extends UiTestSupport {
 
     @Test
     void frameRequestSurvivesLayoutPassesWithReducedMotion() {
-        var dialog = new DialogState();
-        dialog.open();
+        var dialog = new Object();
+        this.ui.openDialog(dialog);
         var passes = new int[1];
         this.ui.reducedMotion(true);
         App app = ui -> {

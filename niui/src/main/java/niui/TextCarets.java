@@ -5,6 +5,7 @@ import java.text.BreakIterator;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 
 /// The visual order of the grapheme boundaries in a shaped line.
 final class TextCarets {
@@ -24,8 +25,8 @@ final class TextCarets {
     private final String text;
     private final float size;
     private final List<Boundary> boundaries = new ArrayList<>();
-    private Bidi bidi;
-    private Selection selection;
+    private @Nullable Bidi bidi;
+    private @Nullable Selection selection;
     private int selectionStart = -1, selectionEnd;
     private final List<Stop> stops = new ArrayList<>();
 
@@ -80,7 +81,7 @@ final class TextCarets {
     }
 
     private Selection selectionGeometry(int start, int end) {
-        if (start == this.selectionStart && end == this.selectionEnd) return this.selection;
+        if (this.selection != null && start == this.selectionStart && end == this.selectionEnd) return this.selection;
         var spans = new ArrayList<Span>();
         var first = this.logicalBoundaryIndex(start);
         var left = this.boundaries.get(first).primary();
